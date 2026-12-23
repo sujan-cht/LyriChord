@@ -11,27 +11,39 @@ OUT="$OUT_DIR/LyiriChord.apk"
 
 echo "==> clean"
 rm -rf "$BUILD"
-mkdir -p "$BUILD/classes" "$BUILD/dex" "$OUT_DIR"
+mkdir -p "$BUILD/classes" "$BUILD/dex" "$BUILD/gen" "$OUT_DIR"
 
 echo "==> compile resources"
 aapt2 compile --dir "$APP/res" -o "$BUILD/res.zip"
 
-echo "==> link resources + assets (ChakmaTypo font + 12 offline songs + 190 manifest)"
+echo "==> link resources + assets + generate R.java"
 aapt2 link -o "$BUILD/base.apk" \
     -I "$SDK/android.jar" \
     --manifest "$APP/AndroidManifest.xml" \
     -A "$PROJ/app/src/main/assets" \
     -R "$BUILD/res.zip" --auto-add-overlay \
+    --java "$BUILD/gen" \
     --min-sdk-version 26 --target-sdk-version 34 \
     --version-code 1 --version-name 1.0.0
 
-echo "==> compile kotlin"
-JAVA_OPTS="-Xmx768m -XX:+UseSerialGC" \
-    kotlinc -classpath "$SDK/android.jar" -d "$BUILD/classes" "$APP/src/app/lyirichord"/*.kt
+echo "==> compile R.java"
+javac -source 17 -target 17 -d "$BUILD/classes" "$BUILD/gen/app/lyirichord/R.java"
+
+echo "==> compile kotlin (step 1: core models & views)"
+JAVA_OPTS="-Xmx384m -Xms64m -XX:+UseSerialGC" \
+    kotlinc -classpath "$SDK/android.jar:$BUILD/classes" -d "$BUILD/classes" \
+    "$APP/src/app/lyirichord/Models.kt" \
+    "$APP/src/app/lyirichord/GuitarAudioEngine.kt" \
+    "$APP/src/app/lyirichord/CustomViews.kt"
+
+echo "==> compile kotlin (step 2: MainActivity)"
+JAVA_OPTS="-Xmx384m -Xms64m -XX:+UseSerialGC" \
+    kotlinc -classpath "$SDK/android.jar:$BUILD/classes" -d "$BUILD/classes" \
+    "$APP/src/app/lyirichord/MainActivity.kt"
 
 echo "==> dex"
 jar cf "$BUILD/classes.jar" -C "$BUILD/classes" .
-JAVA_TOOL_OPTIONS="-Xmx1100m -XX:+UseSerialGC" \
+JAVA_TOOL_OPTIONS="-Xmx900m -XX:+UseSerialGC" \
     d8 --release --lib "$SDK/android.jar" --min-api 26 --thread-count 2 \
     --output "$BUILD/dex" "$BUILD/classes.jar" "$KSTD"
 

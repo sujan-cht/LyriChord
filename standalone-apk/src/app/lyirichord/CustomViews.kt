@@ -15,6 +15,53 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+data class ThemePalette(
+    val isDark: Boolean,
+    val bg: Int,
+    val card: Int,
+    val surface: Int,
+    val accent: Int,
+    val deepAccent: Int,
+    val amber: Int,
+    val amberBg: Int,
+    val coralRed: Int,
+    val textPrimary: Int,
+    val textMuted: Int,
+    val border: Int,
+) {
+    companion object {
+        val Dark = ThemePalette(
+            isDark = true,
+            bg = Color.parseColor("#0D1211"),
+            card = Color.parseColor("#161E1D"),
+            surface = Color.parseColor("#1E2927"),
+            accent = Color.parseColor("#34D399"),
+            deepAccent = Color.parseColor("#0F4C4C"),
+            amber = Color.parseColor("#F59E0B"),
+            amberBg = Color.parseColor("#3B2B0A"),
+            coralRed = Color.parseColor("#EF4444"),
+            textPrimary = Color.parseColor("#F1F5F9"),
+            textMuted = Color.parseColor("#94A3B8"),
+            border = Color.parseColor("#263533"),
+        )
+
+        val Light = ThemePalette(
+            isDark = false,
+            bg = Color.parseColor("#F4FBF8"),
+            card = Color.parseColor("#FFFFFF"),
+            surface = Color.parseColor("#E6F4EE"),
+            accent = Color.parseColor("#059669"),
+            deepAccent = Color.parseColor("#D1FAE5"),
+            amber = Color.parseColor("#D97706"),
+            amberBg = Color.parseColor("#FEF3C7"),
+            coralRed = Color.parseColor("#DC2626"),
+            textPrimary = Color.parseColor("#0F172A"),
+            textMuted = Color.parseColor("#475569"),
+            border = Color.parseColor("#CBD5E1"),
+        )
+    }
+}
+
 private fun fingerColorInt(finger: Int): Int = when (finger) {
     1 -> Color.parseColor("#3B82F6")
     2 -> Color.parseColor("#22C55E")
@@ -23,28 +70,7 @@ private fun fingerColorInt(finger: Int): Int = when (finger) {
     else -> Color.parseColor("#34D399")
 }
 
-class EmblemView(ctx: Context) : View(ctx) {
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#34D399") }
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#4434D399"); strokeWidth = 2f }
-    private val ratios = floatArrayOf(0.38f, 0.72f, 0.96f, 0.62f, 0.44f)
-
-    override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        canvas.drawLine(0f, h * 0.33f, w, h * 0.33f, linePaint)
-        canvas.drawLine(0f, h * 0.66f, w, h * 0.66f, linePaint)
-        val bw = w * 0.11f
-        val gap = (w - ratios.size * bw) / (ratios.size + 1)
-        ratios.forEachIndexed { idx, r ->
-            val x = gap + idx * (bw + gap)
-            val bh = h * r
-            val top = (h - bh) / 2f
-            canvas.drawRoundRect(RectF(x, top, x + bw, top + bh), bw / 2f, bw / 2f, barPaint)
-        }
-    }
-}
-
-class WaveformScrubberView(ctx: Context) : View(ctx) {
+class WaveformScrubberView(ctx: Context, private val palette: ThemePalette) : View(ctx) {
     var peaks: FloatArray = FloatArray(48) { 0.3f + 0.5f * abs(sin(it * 0.45f)) }
         set(value) { field = value; invalidate() }
     var progress: Float = 0f
@@ -57,9 +83,9 @@ class WaveformScrubberView(ctx: Context) : View(ctx) {
         set(value) { field = value; invalidate() }
     var onSeek: ((Float) -> Unit)? = null
 
-    private val playedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#34D399") }
-    private val unplayedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1E2927") }
-    private val amberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F59E0B") }
+    private val playedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.accent }
+    private val unplayedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.surface }
+    private val amberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.amber }
     private val loopBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#26F59E0B") }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -102,7 +128,7 @@ class WaveformScrubberView(ctx: Context) : View(ctx) {
     }
 }
 
-class WoodenFretboardView(ctx: Context) : View(ctx) {
+class WoodenFretboardView(ctx: Context, private val palette: ThemePalette) : View(ctx) {
     var voicing: ChordVoicing = ChordVoicing("Am", intArrayOf(-1, 0, 2, 2, 1, 0), intArrayOf(0, 0, 2, 3, 1, 0))
         set(value) { field = value; invalidate() }
     var highlightedString: Int = -1
@@ -165,7 +191,7 @@ class WoodenFretboardView(ctx: Context) : View(ctx) {
             if (f > 0) canvas.drawLine(left - 8f, y, right + 8f, y, fretPaint)
             if (f < 5) {
                 val fretNum = voicing.baseFret + f
-                textPaint.color = Color.parseColor("#94A3B8")
+                textPaint.color = palette.textMuted
                 textPaint.textSize = 26f
                 canvas.drawText(fretNum.toString(), left - 28f, y + fretStep * 0.56f, textPaint)
                 if (fretNum == 3 || fretNum == 5 || fretNum == 7 || fretNum == 9) {
@@ -181,9 +207,9 @@ class WoodenFretboardView(ctx: Context) : View(ctx) {
             val open = fret == 0
             textPaint.textSize = 28f
             textPaint.color = when {
-                muted -> Color.parseColor("#EF4444")
-                open -> Color.parseColor("#34D399")
-                else -> Color.parseColor("#94A3B8")
+                muted -> palette.coralRed
+                open -> palette.accent
+                else -> palette.textMuted
             }
             val hdr = when {
                 muted -> "×"
@@ -194,7 +220,7 @@ class WoodenFretboardView(ctx: Context) : View(ctx) {
 
             stringPaint.strokeWidth = (4.5f - s * 0.45f).coerceAtLeast(2f)
             stringPaint.color = when {
-                highlightedString == s -> Color.parseColor("#34D399")
+                highlightedString == s -> palette.accent
                 muted -> Color.parseColor("#6694A3B8")
                 else -> Color.parseColor("#D6CFC2")
             }
@@ -223,15 +249,20 @@ class WoodenFretboardView(ctx: Context) : View(ctx) {
     }
 }
 
-class MiniChordView(ctx: Context, private val voicing: ChordVoicing, private val active: Boolean) : View(ctx) {
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#64748B"); strokeWidth = 2f }
-    private val nutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E2E8F0"); strokeWidth = 4f }
+class MiniChordView(
+    ctx: Context,
+    private val voicing: ChordVoicing,
+    private val active: Boolean,
+    private val palette: ThemePalette,
+) : View(ctx) {
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.textMuted; strokeWidth = 2f }
+    private val nutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.textPrimary; strokeWidth = 4f }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
         textSize = 28f
-        color = if (active) Color.parseColor("#34D399") else Color.parseColor("#F1F5F9")
+        color = if (active) palette.accent else palette.textPrimary
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -265,7 +296,7 @@ class MiniChordView(ctx: Context, private val voicing: ChordVoicing, private val
     }
 }
 
-class CentsGaugeView(ctx: Context) : View(ctx) {
+class CentsGaugeView(ctx: Context, private val palette: ThemePalette) : View(ctx) {
     var cents: Float = 0f
         set(value) { field = value.coerceIn(-50f, 50f); invalidate() }
     var hasSignal: Boolean = false
@@ -273,11 +304,11 @@ class CentsGaugeView(ctx: Context) : View(ctx) {
     var isInTune: Boolean = false
         set(value) { field = value; invalidate() }
 
-    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 12f; strokeCap = Paint.Cap.ROUND; color = Color.parseColor("#1E2927") }
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 12f; strokeCap = Paint.Cap.ROUND; color = palette.surface }
     private val sweetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 14f; strokeCap = Paint.Cap.ROUND; color = Color.parseColor("#8834D399") }
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 24f; color = Color.parseColor("#94A3B8") }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 24f; color = palette.textMuted }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
@@ -294,9 +325,9 @@ class CentsGaugeView(ctx: Context) : View(ctx) {
             val inner = r - if (t % 10 == 0) 22f else 12f
             tickPaint.strokeWidth = if (t % 10 == 0) 3.5f else 1.8f
             tickPaint.color = when {
-                abs(t) <= 5 -> Color.parseColor("#34D399")
-                abs(t) <= 20 -> Color.parseColor("#F59E0B")
-                else -> Color.parseColor("#EF4444")
+                abs(t) <= 5 -> palette.accent
+                abs(t) <= 20 -> palette.amber
+                else -> palette.coralRed
             }
             canvas.drawLine(
                 cx + (cos(rad) * inner).toFloat(),
@@ -313,10 +344,10 @@ class CentsGaugeView(ctx: Context) : View(ctx) {
         val deg = 270f + ((if (hasSignal) cents else 0f) / 50f) * 70f
         val nRad = deg * (PI / 180.0)
         val nColor = when {
-            !hasSignal -> Color.parseColor("#64748B")
-            isInTune -> Color.parseColor("#34D399")
-            abs(cents) <= 15f -> Color.parseColor("#F59E0B")
-            else -> Color.parseColor("#EF4444")
+            !hasSignal -> palette.textMuted
+            isInTune -> palette.accent
+            abs(cents) <= 15f -> palette.amber
+            else -> palette.coralRed
         }
         val tx = cx + (cos(nRad) * (r - 10f)).toFloat()
         val ty = cy + (sin(nRad) * (r - 10f)).toFloat()
@@ -399,7 +430,7 @@ class WoodenHeadstockView(ctx: Context) : View(ctx) {
     }
 }
 
-class MetronomeRingView(ctx: Context) : View(ctx) {
+class MetronomeRingView(ctx: Context, private val palette: ThemePalette) : View(ctx) {
     var currentBeat: Int = 1
         set(value) { field = value; invalidate() }
     var beatsPerBar: Int = 4
@@ -424,16 +455,16 @@ class MetronomeRingView(ctx: Context) : View(ctx) {
             val start = -90f + b * (sweep + gap) + gap / 2f
             val cur = isPlaying && b == active
             arcPaint.color = when {
-                cur && b == 0 -> Color.parseColor("#34D399")
+                cur && b == 0 -> palette.accent
                 cur -> Color.parseColor("#2DD4BF")
-                else -> Color.parseColor("#1E2927")
+                else -> palette.surface
             }
             canvas.drawArc(oval, start, sweep, false, arcPaint)
         }
     }
 }
 
-class StrummingPatternView(ctx: Context) : View(ctx) {
+class StrummingPatternView(ctx: Context, private val palette: ThemePalette) : View(ctx) {
     var patternTokens: List<String> = listOf("↓", "-", "↓", "↑", "-", "↑", "↓", "↑")
         set(value) { field = value; invalidate() }
     var activeStep: Int = 0
@@ -450,9 +481,9 @@ class StrummingPatternView(ctx: Context) : View(ctx) {
             val left = idx * cellW + 4f
             val right = (idx + 1) * cellW - 4f
             val isCur = idx == (activeStep % count)
-            boxPaint.color = if (isCur) Color.parseColor("#0F4C4C") else Color.parseColor("#161E1D")
+            boxPaint.color = if (isCur) palette.deepAccent else palette.card
             canvas.drawRoundRect(RectF(left, 4f, right, h - 4f), 10f, 10f, boxPaint)
-            txtPaint.color = if (isCur) Color.parseColor("#34D399") else Color.parseColor("#94A3B8")
+            txtPaint.color = if (isCur) palette.accent else palette.textMuted
             canvas.drawText(tok, (left + right) / 2f, h * 0.65f, txtPaint)
         }
     }

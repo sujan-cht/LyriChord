@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LyiriChord Custom Brand Emblem: Guitar Pick + Fretboard Strings + Lyric Waveform -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Guitar Pick Silhouette -->
+    <path
+        android:fillColor="#162A26"
+        android:strokeColor="#34D399"
+        android:strokeWidth="2.8"
+        android:pathData="M54,23 C72,23 84,33 83,49 C82,66 64,85 54,87 C44,85 26,66 25,49 C24,33 36,23 54,23 Z" />
+
+    <!-- Subtle Fretboard Grid Strings -->
+    <path
+        android:strokeColor="#2DD4BF"
+        android:strokeAlpha="0.30"
+        android:strokeWidth="1.2"
+        android:pathData="M34,42 L74,42 M32,53 L76,53 M37,64 L71,64" />
+
+    <!-- Lyric Audio Waveform Bars inside the Pick -->
+    <path
+        android:fillColor="#2DD4BF"
+        android:pathData="M36,46 a2.2,2.2 0 0 1 4.4,0 v14 a2.2,2.2 0 0 1 -4.4,0 z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M44,39 a2.2,2.2 0 0 1 4.4,0 v26 a2.2,2.2 0 0 1 -4.4,0 z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M51.8,33 a2.4,2.4 0 0 1 4.8,0 v38 a2.4,2.4 0 0 1 -4.8,0 z" />
+    <path
+        android:fillColor="#2DD4BF"
+        android:pathData="M60,39 a2.2,2.2 0 0 1 4.4,0 v26 a2.2,2.2 0 0 1 -4.4,0 z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M68,46 a2.2,2.2 0 0 1 4.4,0 v14 a2.2,2.2 0 0 1 -4.4,0 z" />
+
+    <!-- Glowing Chord Finger Note Accent -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M54.2,27.5 a3.2,3.2 0 1 1 0,6.4 a3.2,3.2 0 1 1 0,-6.4 z" />
+</vector>
