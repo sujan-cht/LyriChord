@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Pre-Compose window theme. Since the app is dark-mode exclusive, the
+      Material 3 dark no-action-bar theme is used so the window background
+      matches the Obsidian Charcoal app background from the first frame.
+    -->
+    <style name="Theme.LyiriChord" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0D1211</item>
+        <item name="android:statusBarColor">#0D1211</item>
+        <item name="android:navigationBarColor">#0D1211</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
