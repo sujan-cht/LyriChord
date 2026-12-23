@@ -42,6 +42,7 @@ data class SongTrack(
     val recommendedCapo: Int,
     val tuning: String = "E A D G B E",
     val sourceBadge: String? = null,
+    val hasRealLyrics: Boolean = true,
     val peaks: FloatArray,
     val chordTimeline: List<ChordTimelineItem>,
     val lyricLines: List<LyricSyncLine>,
@@ -273,6 +274,9 @@ class AppDataStore(private val context: Context) {
         val bpm: Int,
         val tuning: String = "E A D G B E",
         val strumming: String = "D  -  D  U  -  U  D  U",
+        val previewAsset: String? = null,
+        val previewDurationMs: Long = 0L,
+        val previewSizeBytes: Long = 0L,
         val lines: List<Pair<String, List<String>>>,
     )
 
@@ -313,19 +317,23 @@ class AppDataStore(private val context: Context) {
                 "রেত্তৌ দ ফুরেই এলো,,,,,," to listOf("C#m", "B"),
                 "আয়না জাদি পড়ানি,,,,,, (x2)" to listOf("B", "C#m"),
                 "গাংও পারত, জুনো পরত,,," to listOf("C#m"),
-                "বাচ্ছেই আগং মুই,,,, রেত্তৌ দ ফুরেই এলো।" to listOf("C#m", "E", "C#m"),
+                "বাচ্ছেই আগং মুই,,,," to listOf("C#m", "E"),
+                "রেত্তৌ দ ফুরেই এলো।" to listOf("C#m"),
                 "আজি আজি জুনান উদের" to listOf("C#m", "B"),
                 "গাজো মাদাত মনর সুগত" to listOf("A"),
                 "বিজু পেক্কো ডগরের,,,,,, (x2)" to listOf("G#", "C#m"),
                 "গাই গাই মুই আগং বই,,,, (x2)" to listOf("C#m", "B"),
-                "রাঙ্গা চানান চেই চেই,,,, রেত্তৌ দ ফুরেই এলো।।" to listOf("E", "C#m"),
+                "রাঙ্গা চানান চেই চেই,,,," to listOf("E"),
+                "রেত্তৌ দ ফুরেই এলো।।" to listOf("C#m"),
                 "ছাড়ি দিনে ত চুলান,,,,," to listOf("C#m", "B"),
                 "ওরেই দিবে পিবীর পিবীর" to listOf("B", "A"),
                 "দোগিনো বুয়ারোত (x2)" to listOf("G#", "C#m"),
                 "মনো সুগে গীত গেবে,,, (x2)" to listOf("C#m", "B"),
                 "মৌন মুরোত পুরি,,,,," to listOf("E"),
-                "রেত্তৌ দ ফুরেই এলো,,,, আয়না জাদি পড়ানি" to listOf("C#m", "B", "C#m"),
-                "গাংও পারত, জুনো পরত, বাচ্ছেই আগং মুই (x2)" to listOf("C#m", "E"),
+                "রেত্তৌ দ ফুরেই এলো,,,," to listOf("C#m", "B"),
+                "আয়না জাদি পড়ানি" to listOf("B", "C#m"),
+                "গাংও পারত, জুনো পরত" to listOf("C#m"),
+                "বাচ্ছেই আগং মুই (x2)" to listOf("C#m", "E"),
                 "রেত্তৌ দ ফুরেই এলো (x3)" to listOf("C#m"),
             ),
         ),
@@ -412,8 +420,10 @@ class AppDataStore(private val context: Context) {
                 "হোচপাং মুই তরে হোচপেম মুই তরে" to listOf("C", "Dm"),
                 "যেবং আখি দ্বিজনে দ্বিজনে হোচপাং, হোচপেম তরে।" to listOf("Dm", "G", "C"),
                 "ও পরানি মর মনত আগেনি তর" to listOf("C"),
-                "দ্বিজনর মন' হধানি · এক সমারে বেরদং" to listOf("C", "Dm"),
-                "আজিদং গীত গেদং · ভিজিদং মোন' ঘরত বোই।।" to listOf("Dm", "G", "C"),
+                "দ্বিজনর মন' হধানি" to listOf("C", "Dm"),
+                "এক সমারে বেরদং" to listOf("Dm"),
+                "আজিদং গীত গেদং" to listOf("Dm"),
+                "ভিজিদং মোন' ঘরত বোই।।" to listOf("G", "C"),
             ),
         ),
         ExtractedSheet(
@@ -452,6 +462,9 @@ class AppDataStore(private val context: Context) {
             artist = "Paltu Chakma (পল্টু চাকমা)",
             key = "Am",
             bpm = 98,
+            previewAsset = "music/sheet_janebar_age.ogg",
+            previewDurationMs = 31_200L,
+            previewSizeBytes = 191_488L,
             lines = listOf(
                 "জানেবার আগে,,,,, বুজেবার আগে,,,,,," to listOf("Am", "G", "F"),
                 "ফেলেই গেলে গই" to listOf("G", "C"),
@@ -481,6 +494,9 @@ class AppDataStore(private val context: Context) {
             key = "G",
             bpm = 104,
             strumming = "D  -  D  -  D  U  D  U",
+            previewAsset = "music/sheet_ei_jinghanit.ogg",
+            previewDurationMs = 27_100L,
+            previewSizeBytes = 163_840L,
             lines = listOf(
                 "এই জিংহানিত বানা তরে দ" to listOf("G"),
                 "হোজপিঅংগে মুই হোজপিয়ংগে" to listOf("C", "G"),
@@ -506,6 +522,9 @@ class AppDataStore(private val context: Context) {
             artist = "Koyal Chakma (কোয়েল চাকমা)",
             key = "G",
             bpm = 100,
+            previewAsset = "music/sheet_noneye.ogg",
+            previewDurationMs = 20_900L,
+            previewSizeBytes = 131_072L,
             lines = listOf(
                 "নোনিয়ে নোনিয়ে তর পণ দিবে চোগ" to listOf("G"),
                 "বুগুত বান্নে রাঙ্গা হাদি" to listOf("G", "C"),
@@ -532,6 +551,9 @@ class AppDataStore(private val context: Context) {
             artist = "Chanchu Chakma (চঞ্চু চাকমা)",
             key = "Em",
             bpm = 102,
+            previewAsset = "music/sheet_tw_chul.ogg",
+            previewDurationMs = 28_700L,
+            previewSizeBytes = 171_008L,
             lines = listOf(
                 "তো চুল চুদোবট মুই,,,, নাকশা ফুল্লো গুজেই দি,,,, দুং,,,," to listOf("Em", "Am"),
                 "তুই যদি ওদে মর,,, পরানর ধনপুদি,,,,,, (x2)" to listOf("Am", "D", "Em"),
@@ -557,6 +579,9 @@ class AppDataStore(private val context: Context) {
             artist = "Paltu Chakma (পল্টু চাকমা)",
             key = "Bm",
             bpm = 104,
+            previewAsset = "music/sheet_chigon_manjor.ogg",
+            previewDurationMs = 50_200L,
+            previewSizeBytes = 280_576L,
             lines = listOf(
                 "চিগন মানজোর চিগন মনোর মানুজ মুই,,,," to listOf("Bm", "A"),
                 "ত মনো আজা হেনে পরেই দিম,,,,," to listOf("A", "Bm"),
@@ -582,6 +607,9 @@ class AppDataStore(private val context: Context) {
             artist = "Ranjit Dewan (রনজিত দেওয়ান)",
             key = "Dm",
             bpm = 96,
+            previewAsset = "music/sheet_jodi_hon_din.ogg",
+            previewDurationMs = 44_400L,
+            previewSizeBytes = 263_168L,
             lines = listOf(
                 "যদি হন দিন ইদত উদে," to listOf("Dm", "A#", "Dm"),
                 "তোগেজ মরে মোন মুরো মাই," to listOf("Dm", "F"),
@@ -870,16 +898,13 @@ class AppDataStore(private val context: Context) {
                 recommendedCapo = 0,
                 peaks = makePeaks(10 + i),
                 chordTimeline = tl,
-                lyricLines = listOf(
-                    LyricSyncLine(0L, 9000L, b.native, listOf(b.key, tl[1].chord)),
-                    LyricSyncLine(9000L, 18000L, "${b.title} · ChakmaXo Offline Track", listOf(tl[2].chord, tl[3].chord)),
-                    LyricSyncLine(18000L, 27000L, "Tap any chord above to view fingering & strum", listOf(b.key)),
-                ),
+                hasRealLyrics = false,
+                lyricLines = emptyList(),
             )
         }
         val sheets = extractedSheets()
         val standaloneSheets = sheets.filter { it.matchedManifestId == null }.mapIndexed { i, sh ->
-            val estDur = (sh.lines.size * 10_000L).coerceAtLeast(120_000L)
+            val estDur = if (sh.previewDurationMs > 0L) sh.previewDurationMs else (sh.lines.size * 10_000L).coerceAtLeast(120_000L)
             val (tl, ly) = buildSyncedFromLines(sh.lines, estDur)
             SongTrack(
                 id = sh.id,
@@ -888,18 +913,19 @@ class AppDataStore(private val context: Context) {
                 artist = sh.artist,
                 album = "Chakma Guitar Chords Pack",
                 community = "Chakma",
-                genre = "Chakma Acoustic · Chord Sheet",
-                assetPath = null,
+                genre = "Chakma Acoustic · Preview Audio + Full Lyrics",
+                assetPath = sh.previewAsset,
                 remoteUrl = null,
                 durationMs = estDur,
-                sizeBytes = 0L,
+                sizeBytes = sh.previewSizeBytes,
                 key = sh.key,
                 bpm = sh.bpm,
                 timeSignature = "4/4",
                 strummingPattern = sh.strumming,
                 recommendedCapo = 0,
                 tuning = sh.tuning,
-                sourceBadge = "Chord Sheet",
+                sourceBadge = "Preview + Lyrics",
+                hasRealLyrics = true,
                 peaks = makePeaks(80 + i),
                 chordTimeline = tl,
                 lyricLines = ly,
@@ -937,11 +963,7 @@ class AppDataStore(private val context: Context) {
                 val (tl, ly) = if (matched != null) {
                     buildSyncedFromLines(matched.lines, estDur)
                 } else {
-                    val baseTl = buildTimeline(key, estDur)
-                    baseTl to listOf(
-                        LyricSyncLine(0L, estDur / 2, title, listOf(key, baseTl[1].chord)),
-                        LyricSyncLine(estDur / 2, estDur, "$artist · ChakmaXo Audio Pack", listOf(baseTl[2].chord, baseTl[3].chord)),
-                    )
+                    buildTimeline(key, estDur) to emptyList()
                 }
                 list.add(
                     SongTrack(
@@ -963,6 +985,7 @@ class AppDataStore(private val context: Context) {
                         recommendedCapo = 0,
                         tuning = matched?.tuning ?: "E A D G B E",
                         sourceBadge = if (matched != null) "Full Audio + Chords" else null,
+                        hasRealLyrics = matched != null,
                         peaks = makePeaks(30 + i),
                         chordTimeline = tl,
                         lyricLines = ly,

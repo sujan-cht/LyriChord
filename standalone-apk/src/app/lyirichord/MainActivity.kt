@@ -125,6 +125,8 @@ class MainActivity : Activity() {
     private var playerKaraokeTv: TextView? = null
     private var playerLyricsScroll: ScrollView? = null
     private var playerLyricsContainer: LinearLayout? = null
+    private var playerChordifyScroll: ScrollView? = null
+    private var playerChordifyGrid: ChordifyGridView? = null
     private var playerDetectedPill: TextView? = null
     private var bulkProgressBar: ProgressBar? = null
     private var bulkStatusTv: TextView? = null
@@ -188,6 +190,24 @@ class MainActivity : Activity() {
                         playerKaraokeTv?.text = song.lyricLines[lyricIdx].text
                         refreshLyricsHighlight(song, lyricIdx)
                         if (autoScrollEnabled) scrollToActiveLyric(lyricIdx)
+                    }
+
+                    // Update Chordify Beat-Grid playhead beat-by-beat
+                    playerChordifyGrid?.let { grid ->
+                        val totalBeats = grid.beats.size
+                        if (totalBeats > 0) {
+                            val bIdx = ((effPos.toLong() * totalBeats) / dur.coerceAtLeast(1)).toInt().coerceIn(0, totalBeats - 1)
+                            if (bIdx != grid.activeBeatIndex) {
+                                grid.activeBeatIndex = bIdx
+                                if (autoScrollEnabled) {
+                                    playerChordifyScroll?.post {
+                                        val rowTop = grid.getRowTopForBeat(bIdx)
+                                        val scrollH = playerChordifyScroll?.height ?: 0
+                                        playerChordifyScroll?.smoothScrollTo(0, (rowTop - scrollH / 3).coerceAtLeast(0))
+                                    }
+                                }
+                            }
+                        }
                     }
                 } catch (_: Exception) {}
             }
@@ -520,8 +540,8 @@ class MainActivity : Activity() {
         chordSetCard.addView(spaceW(12))
         val csCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         csCol.addView(styledText("NEW · গীটার কর্ড কালেকশন", 10.5f, palette.accent, true))
-        csCol.addView(styledText("১১টি চাকমা গানের কর্ড ও লিরিক্স", 14.5f, palette.textPrimary, true))
-        csCol.addView(styledText("৫টি ফুল অডিও + ৬টি কর্ড শীট · অটো স্ক্রল ও ডিটেক্ট", 11f, palette.textMuted, false))
+        csCol.addView(styledText("১১টি চাকমা গানের কর্ড ও পূর্ণাঙ্গ লিরিক্স", 14.5f, palette.textPrimary, true))
+        csCol.addView(styledText("৫টি ফুল অডিও + ৬টি প্রিভিউ · Chordify গ্রিড ও অটো ডিটেক্ট", 11f, palette.textMuted, false))
         chordSetCard.addView(csCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         chordSetCard.addView(vectorIcon(R.drawable.ic_chevron_right, 20, palette.accent))
         col.addView(chordSetCard); col.addView(space(12))
@@ -985,13 +1005,14 @@ class MainActivity : Activity() {
 
         val sub = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val badgeLabel = when {
-            song.sourceBadge == "Chord Sheet" -> "Chord Sheet Only"
+            song.sourceBadge == "Preview + Lyrics" -> "Preview · Full Lyrics"
+            song.sourceBadge == "Full Audio + Chords" -> "Full Audio · Chords"
             store.isDownloaded(song) -> "Hi-Res · Offline"
             else -> "Hi-Res · Stream"
         }
         sub.addView(pillChip(badgeLabel, palette.amberBg, palette.amber) {
             if (song.remoteUrl.isNullOrBlank() && song.assetPath == null) {
-                Toast.makeText(this, "সার্ভার অডিও পাওয়া যায়নি — কর্ড শীট ও লাইভ ফ্রেটবোর্ড ব্যবহার করুন", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "অডিও ফাইল নেই — Chord Grid ও ফ্রেটবোর্ড ব্যবহার করুন", Toast.LENGTH_SHORT).show()
             } else if (!store.isDownloaded(song)) {
                 Toast.makeText(this, "Downloading ${song.title}...", Toast.LENGTH_SHORT).show()
                 Thread {
@@ -1001,10 +1022,15 @@ class MainActivity : Activity() {
             }
         })
         sub.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        sub.addView(pillChip("Lyrics", if (playerViewMode == 0) palette.accent else palette.card, if (playerViewMode == 0) (if (isDarkMode) palette.bg else Color.WHITE) else palette.textMuted) {
-            playerViewMode = 0; renderRoot()
+        if (song.hasRealLyrics && song.lyricLines.isNotEmpty()) {
+            sub.addView(pillChip("Lyrics", if (playerViewMode == 0) palette.accent else palette.card, if (playerViewMode == 0) (if (isDarkMode) palette.bg else Color.WHITE) else palette.textMuted) {
+                playerViewMode = 0; renderRoot()
+            })
+        }
+        sub.addView(pillChip("Grid", if (playerViewMode == 2) palette.accent else palette.card, if (playerViewMode == 2) (if (isDarkMode) palette.bg else Color.WHITE) else palette.textMuted) {
+            playerViewMode = 2; renderRoot()
         })
-        sub.addView(pillChip("Fretboard", if (playerViewMode == 1) palette.accent else palette.card, if (playerViewMode == 1) (if (isDarkMode) palette.bg else Color.WHITE) else palette.textMuted) {
+        sub.addView(pillChip("Board", if (playerViewMode == 1) palette.accent else palette.card, if (playerViewMode == 1) (if (isDarkMode) palette.bg else Color.WHITE) else palette.textMuted) {
             playerViewMode = 1; renderRoot()
         })
         root.addView(sub); root.addView(space(6))
@@ -1044,7 +1070,7 @@ class MainActivity : Activity() {
         }
         root.addView(playerStrumView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34))); root.addView(space(8))
 
-        if (playerViewMode == 0) {
+        if (playerViewMode == 0 && song.hasRealLyrics && song.lyricLines.isNotEmpty()) {
             playerChordStripScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
             playerChordStripRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             song.chordTimeline.map { displayChord(it.chord) }.distinct().forEach { ch ->
@@ -1067,6 +1093,40 @@ class MainActivity : Activity() {
             refreshLyricsHighlight(song, lastLyricLineIdx.coerceAtLeast(0))
             playerLyricsScroll?.addView(playerLyricsContainer)
             root.addView(playerLyricsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        } else if (playerViewMode == 2 || !song.hasRealLyrics || song.lyricLines.isEmpty()) {
+            // Interactive Chordify-style Beat-Grid (ideal for instrumental / music-only tracks)
+            playerChordStripScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+            playerChordStripRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            song.chordTimeline.map { displayChord(it.chord) }.distinct().forEach { ch ->
+                ChordEngine.getVoicings(ch).firstOrNull()?.let { v ->
+                    playerChordStripRow?.addView(
+                        MiniChordView(this, v, ch == displayChord(song.key), palette).apply {
+                            background = roundBg(palette.card, 10f); setOnClickListener { showChordPopover(ch) }
+                        },
+                        LinearLayout.LayoutParams(dp(68), dp(74)).apply { setMargins(0, 0, dp(8), 0) },
+                    )
+                }
+            }
+            playerChordStripScroll?.addView(playerChordStripRow); root.addView(playerChordStripScroll); root.addView(space(6))
+            val effKey = ChordEngine.transpose(song.key, transposeSemi)
+            root.addView(styledText("Chordify Beat Grid · 4/4 · ${song.bpm} BPM · Key: $effKey (Tap any beat to seek & strum)", 11f, palette.textMuted, false))
+            root.addView(space(4))
+            playerChordifyScroll = ScrollView(this)
+            playerChordifyGrid = ChordifyGridView(this, palette).apply {
+                beats = buildChordifyBeats(song)
+                onBeatTap = { _, chordName, frac ->
+                    if (isMpPrepared) {
+                        val d = (mediaPlayer?.duration ?: song.durationMs.toInt()).coerceAtLeast(1)
+                        mediaPlayer?.seekTo((frac * d).toInt())
+                    }
+                    ChordEngine.getVoicings(chordName).firstOrNull()?.let { v ->
+                        hapticTick()
+                        AcousticSynth.strum(v)
+                    }
+                }
+            }
+            playerChordifyScroll?.addView(playerChordifyGrid)
+            root.addView(playerChordifyScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
             playerTimelineScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
             playerTimelineHost = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1315,7 +1375,25 @@ class MainActivity : Activity() {
         store.markPlayed(song.id)
         capoFret = song.recommendedCapo; capoEnabled = capoFret > 0; transposeSemi = 0; syncOffsetMs = 0
         lastChordIdx = -1; lastLyricLineIdx = -1; detectedChordName = "—"; detectedChordConf = 0f
+        // Instrumental / music-only tracks open directly into Chordify Beat-Grid mode
+        playerViewMode = if (song.hasRealLyrics && song.lyricLines.isNotEmpty()) 0 else 2
         screenOverlay = 1; startAudioForSong(song); renderRoot()
+    }
+
+    private fun buildChordifyBeats(song: SongTrack): List<ChordifyGridView.BeatCell> {
+        val cells = mutableListOf<ChordifyGridView.BeatCell>()
+        val tl = song.chordTimeline.ifEmpty {
+            listOf(ChordTimelineItem(0L, 4000L, song.key, 4))
+        }
+        tl.forEach { entry ->
+            val chordShown = displayChord(entry.chord)
+            val beatsCount = entry.beatCount.coerceIn(1, 8)
+            for (b in 0 until beatsCount) {
+                val idx = cells.size
+                cells.add(ChordifyGridView.BeatCell(chordShown, b == 0, idx / 4, idx % 4))
+            }
+        }
+        return cells
     }
 
     private fun startChordDetectorForCurrentPlayer() {
@@ -1485,6 +1563,7 @@ class MainActivity : Activity() {
             else -> palette.amber
         }
         val badgeTxt = when {
+            s.sourceBadge == "Preview + Lyrics" -> "Preview + Lyrics"
             dl -> "Offline"
             hasMatchedChords -> "Audio + Chords"
             isSheetOnly -> "Chord Sheet"

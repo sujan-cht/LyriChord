@@ -712,3 +712,157 @@ class StrummingPatternView(ctx: Context, private val palette: ThemePalette) : Vi
         }
     }
 }
+
+/**
+ * Interactive Chordify-style Beat-Grid view.
+ * Groups beats into 4-beat bars with color-coded chord tiles, sustain dots,
+ * a live moving playhead highlight, and tap-to-seek + chord callback.
+ */
+class ChordifyGridView(ctx: Context, private val palette: ThemePalette) : View(ctx) {
+    data class BeatCell(val chord: String, val isChange: Boolean, val barIndex: Int, val beatInBar: Int)
+
+    var beats: List<BeatCell> = emptyList()
+        set(value) {
+            field = value
+            requestLayout()
+            invalidate()
+        }
+    var activeBeatIndex: Int = 0
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+    var onBeatTap: ((beatIdx: Int, chord: String, frac: Float) -> Unit)? = null
+
+    private val density = resources.displayMetrics.density
+    private val rowH = 56f * density
+    private val gap = 6f * density
+    private val padH = 6f * density
+    private val barLabelW = 28f * density
+
+    private val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.2f * density
+    }
+    private val chordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 16.5f * density
+        isFakeBoldText = true
+    }
+    private val barTxtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 11f * density
+        isFakeBoldText = true
+    }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 18f * density
+        isFakeBoldText = true
+    }
+
+    private fun chordTint(chord: String): Int {
+        val c = chord.trim()
+        return when {
+            c.startsWith("Am") || c.startsWith("Bm") || c.startsWith("Em") -> Color.parseColor("#3B82F6") // blue
+            c.startsWith("Dm") || c.startsWith("Gm") || c.startsWith("C#m") -> Color.parseColor("#A855F7") // purple
+            c.startsWith("F") || c.startsWith("E") -> Color.parseColor("#F59E0B") // amber
+            c.startsWith("G") || c.startsWith("B") -> Color.parseColor("#22C55E") // green
+            c.startsWith("D") || c.startsWith("A") -> Color.parseColor("#EC4899") // pink
+            else -> palette.accent // emerald for C
+        }
+    }
+
+    fun getRowTopForBeat(beatIdx: Int): Int {
+        val row = (beatIdx.coerceAtLeast(0)) / 4
+        return (row * (rowH + gap)).toInt()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val rows = ((beats.size + 3) / 4).coerceAtLeast(1)
+        val h = (rows * (rowH + gap) + gap * 2).toInt()
+        setMeasuredDimension(w, h)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_UP && beats.isNotEmpty()) {
+            val row = ((event.y - gap) / (rowH + gap)).toInt().coerceAtLeast(0)
+            val usableW = (width - padH * 2 - barLabelW).coerceAtLeast(1f)
+            val cellW = usableW / 4f
+            val col = ((event.x - padH - barLabelW) / cellW).toInt().coerceIn(0, 3)
+            val idx = (row * 4 + col).coerceIn(0, beats.lastIndex)
+            val frac = idx.toFloat() / beats.size.coerceAtLeast(1).toFloat()
+            activeBeatIndex = idx
+            onBeatTap?.invoke(idx, beats[idx].chord, frac)
+            return true
+        }
+        return true
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (beats.isEmpty()) return
+        val usableW = (width - padH * 2 - barLabelW).coerceAtLeast(1f)
+        val cellW = usableW / 4f
+        val rows = (beats.size + 3) / 4
+        val activeBar = (activeBeatIndex / 4)
+
+        for (r in 0 until rows) {
+            val top = gap + r * (rowH + gap)
+            val bottom = top + rowH
+            val isActiveRow = r == activeBar
+
+            // Bar number label on left
+            barTxtPaint.color = if (isActiveRow) palette.accent else palette.textMuted
+            canvas.drawText("${r + 1}", padH + barLabelW * 0.42f, (top + bottom) / 2f + 4f * density, barTxtPaint)
+
+            for (c in 0..3) {
+                val idx = r * 4 + c
+                if (idx >= beats.size) break
+                val cell = beats[idx]
+                val left = padH + barLabelW + c * cellW + 2.5f * density
+                val right = padH + barLabelW + (c + 1) * cellW - 2.5f * density
+                val rect = RectF(left, top, right, bottom)
+                val isActiveBeat = idx == activeBeatIndex
+                val tint = chordTint(cell.chord)
+
+                tilePaint.color = when {
+                    isActiveBeat -> palette.accent
+                    isActiveRow -> palette.deepAccent
+                    else -> palette.card
+                }
+                canvas.drawRoundRect(rect, 9f * density, 9f * density, tilePaint)
+
+                // Subtle top accent bar on chord-change beats
+                if (cell.isChange && !isActiveBeat) {
+                    tilePaint.color = tint
+                    canvas.drawRoundRect(RectF(left + 4f * density, top + 2f * density, right - 4f * density, top + 5.5f * density), 3f * density, 3f * density, tilePaint)
+                }
+
+                borderPaint.color = when {
+                    isActiveBeat -> Color.WHITE
+                    isActiveRow -> palette.accent
+                    else -> Color.TRANSPARENT
+                }
+                if (isActiveBeat || isActiveRow) {
+                    canvas.drawRoundRect(rect, 9f * density, 9f * density, borderPaint)
+                }
+
+                val cx = (left + right) / 2f
+                val cy = (top + bottom) / 2f + 5.5f * density
+                if (cell.isChange || isActiveBeat) {
+                    chordPaint.color = when {
+                        isActiveBeat -> Color.parseColor("#0D1211")
+                        else -> palette.textPrimary
+                    }
+                    canvas.drawText(cell.chord, cx, cy, chordPaint)
+                } else {
+                    dotPaint.color = if (isActiveRow) palette.accent else palette.textMuted
+                    canvas.drawText("·", cx, cy, dotPaint)
+                }
+            }
+        }
+    }
+}
