@@ -47,6 +47,7 @@ class MainActivity : Activity() {
 
     private var currentTab = 0 // 0=Home, 1=Browse, 2=Tuner&Tools, 3=Library
     private var screenOverlay = 0 // 0=Tabs, 1=Player, 2=Submit
+    private var lastBackPressMs = 0L
 
     private var homeSearch = ""
     private var homeCommunity = "All"
@@ -420,6 +421,27 @@ class MainActivity : Activity() {
         row2.addView(spaceW(10))
         row2.addView(categoryCard(R.drawable.ic_songbook, "Songbooks", "${store.setlists.size}") { browseTab = 3; selectTab(1) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(row1); col.addView(space(10)); col.addView(row2); col.addView(space(12))
+
+        // Patriotic Album Spotlight Card (দেশাত্মবোধক গান)
+        val patCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = roundBorderBg(palette.card, 16f, palette.amber)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setOnClickListener { openSongInPlayer("piren_snal_madal") }
+        }
+        patCard.addView(iconBtn(R.drawable.ic_album, palette.amberBg, palette.amber, 40) {
+            openSongInPlayer("piren_snal_madal")
+        })
+        patCard.addView(spaceW(12))
+        val pCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        pCol.addView(styledText("দেশাত্মবোধক গান · অ্যালবাম", 11f, palette.amber, true))
+        pCol.addView(styledText("পীরেন স্নাল — মাদল (Madal Band)", 14.5f, palette.textPrimary, true))
+        pCol.addView(styledText("নির্ভুল লিরিক্স ও কর্ড (C · F · G · Am) · Offline", 11f, palette.textMuted, false))
+        patCard.addView(pCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        patCard.addView(iconBtn(R.drawable.ic_play, palette.accent, if (isDarkMode) palette.bg else Color.WHITE, 34) {
+            openSongInPlayer("piren_snal_madal")
+        })
+        col.addView(patCard); col.addView(space(12))
 
         // Quick Play Live Guitar Banner
         val liveGuitarCard = LinearLayout(this).apply {
@@ -1060,6 +1082,23 @@ class MainActivity : Activity() {
                 if (checked) { metroBeat = 1; handler.post(metroTick) } else if (!metroRunning) handler.removeCallbacks(metroTick)
             }
         })
+        col.addView(space(10))
+        col.addView(pillChip("Share Lyrics & Chords Sheet", palette.deepAccent, palette.accent) {
+            val s = currentSong()
+            val sheet = buildString {
+                append("${s.titleNative} (${s.title})\n")
+                append("${s.artist} · ${s.album} · Key: ${s.key}\n\n")
+                s.lyricLines.forEach { l ->
+                    if (l.chords.isNotEmpty()) append("[${l.chords.joinToString("] [")}]\n")
+                    append("${l.text}\n")
+                }
+            }
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, sheet)
+            }
+            startActivity(Intent.createChooser(send, "Share Chords & Lyrics"))
+        })
         AlertDialog.Builder(this).setView(col).setPositiveButton("Done", null).show()
     }
 
@@ -1194,6 +1233,28 @@ class MainActivity : Activity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        when {
+            screenOverlay != 0 -> {
+                screenOverlay = 0
+                renderRoot()
+            }
+            currentTab != 0 -> {
+                selectTab(0)
+            }
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs < 2000L) {
+                    super.onBackPressed()
+                } else {
+                    lastBackPressMs = now
+                    Toast.makeText(this, "অ্যাপ থেকে বের হতে আবার ব্যাক চাপুন", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy(); tunerController.stop(); LiveGuitarSynth.stopAll(); metroRunning = false; clickOverlayOn = false
         handler.removeCallbacksAndMessages(null); runCatching { mediaPlayer?.release() }
@@ -1292,6 +1353,13 @@ class MainActivity : Activity() {
 
     private fun roundBg(color: Int, radiusDp: Float): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp.toInt()).toFloat() }
+
+    private fun roundBorderBg(color: Int, radiusDp: Float, strokeColor: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radiusDp.toInt()).toFloat()
+            setStroke(dp(1), strokeColor)
+        }
 
     private fun space(hDp: Int): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(hDp)) }
     private fun spaceW(wDp: Int): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(wDp), 1) }

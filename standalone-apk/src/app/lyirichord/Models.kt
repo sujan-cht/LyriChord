@@ -89,11 +89,15 @@ class AppDataStore(private val context: Context) {
         if (setlists.isEmpty()) {
             setlists.addAll(
                 listOf(
+                    SetlistItem("set_patriotic", "দেশাত্মবোধক গান (Patriotic)", listOf("piren_snal_madal")),
                     SetlistItem("set_1", "ChakmaXo Classics", listOf("cxo_01", "cxo_02", "cxo_04", "cxo_10")),
                     SetlistItem("set_2", "Acoustic Jam", listOf("chiga_segen_01", "amae_maching", "cxo_03")),
                     SetlistItem("set_3", "Tripura & Hill Folk", listOf("phool_gadhon", "tanchangya_01", "garo_01")),
                 ),
             )
+            saveSetlists()
+        } else if (setlists.none { it.id == "set_patriotic" }) {
+            setlists.add(0, SetlistItem("set_patriotic", "দেশাত্মবোধক গান (Patriotic)", listOf("piren_snal_madal")))
             saveSetlists()
         }
     }
@@ -245,6 +249,72 @@ class AppDataStore(private val context: Context) {
 
     private fun buildFeaturedAndBuiltinSongs(): List<SongTrack> {
         val featured = listOf(
+            SongTrack(
+                id = "piren_snal_madal",
+                title = "Piren Snal",
+                titleNative = "পীরেন স্নাল",
+                artist = "মাদল (Madal Band)",
+                album = "দেশাত্মবোধক গান",
+                community = "Chakma",
+                genre = "দেশাত্মবোধক গান · Patriotic",
+                assetPath = "music/piren_snal.ogg",
+                remoteUrl = null,
+                durationMs = 37_533L,
+                sizeBytes = 327_680L,
+                key = "C",
+                bpm = 96,
+                timeSignature = "4/4",
+                strummingPattern = "D  -  D  U  -  U  D  U",
+                recommendedCapo = 0,
+                peaks = makePeaks(9),
+                chordTimeline = listOf(
+                    ChordTimelineItem(0L, 3_000L, "C", 4),
+                    ChordTimelineItem(3_000L, 4_500L, "F", 2),
+                    ChordTimelineItem(4_500L, 6_000L, "C", 2),
+                    ChordTimelineItem(6_000L, 9_000L, "C", 4),
+                    ChordTimelineItem(9_000L, 12_000L, "G", 4),
+                    ChordTimelineItem(12_000L, 15_000L, "C", 4),
+                    ChordTimelineItem(15_000L, 16_500L, "F", 2),
+                    ChordTimelineItem(16_500L, 18_000L, "C", 2),
+                    ChordTimelineItem(18_000L, 21_000L, "C", 4),
+                    ChordTimelineItem(21_000L, 24_000L, "G", 4),
+                    ChordTimelineItem(24_000L, 27_000L, "Am", 4),
+                    ChordTimelineItem(27_000L, 30_000L, "G", 4),
+                    ChordTimelineItem(30_000L, 32_500L, "F", 2),
+                    ChordTimelineItem(32_500L, 35_000L, "G", 2),
+                    ChordTimelineItem(35_000L, 37_533L, "C", 4),
+                ),
+                lyricLines = listOf(
+                    // Stanza 1 (Chorus)
+                    LyricSyncLine(0L, 6_000L, "পাখির স্বভাব পাখির মত উড়বে বলে,", listOf("C", "F", "C")),
+                    LyricSyncLine(6_000L, 12_000L, "বন পাহাড়ে উড়ে ঘুরে গাইবে বলে,", listOf("C", "G")),
+                    LyricSyncLine(12_000L, 18_000L, "লাল সে মাটির গন্ধ বুকে পুষবে বলে,", listOf("C", "F", "C")),
+                    LyricSyncLine(18_000L, 24_000L, "সবুজ মায়ার বাঁধন অটুট রাখবে বলে,", listOf("C", "G")),
+                    LyricSyncLine(24_000L, 30_000L, "শাল বৃক্ষের মতন শিনা টান করে সে,", listOf("Am", "G")),
+                    LyricSyncLine(30_000L, 37_533L, "মানুষ হয়ে বাঁচতে পীরেন জান দিয়েছে।", listOf("F", "G", "C")),
+                    // Stanza 2
+                    LyricSyncLine(37_533L, 37_533L, "এই বন যে আমার মাগো আমি তারই ছেলে,", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "অবাধ চলন বলন আমার তারই কোলে,", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "এই বন যতদূর ঠিক তত দূর আমার বাড়ি,", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "এই মাটিতে পোতা আছে আমার নাড়ি,", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "সেই নাড়ি ধরে কারা যেন টান দিয়েছে,", listOf("Am", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "তাই রুখতে পীরেন স্নাল জান দিয়েছে।", listOf("F", "G", "C")),
+                    // Stanza 3
+                    LyricSyncLine(37_533L, 37_533L, "তারা উন্নয়নের নামে দেখ দেয়াল তোলে", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "তারকাটাতে ভিন্ন করে মা আর ছেলে", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "এত দিনের জীবনবোধে হানলো কারা", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "মায়ের ছেলে হোস যদি রে রুখে দাঁড়া", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "সেই প্রাণের ডাকে প্রাণ মেলাতে ছুটে গেছে", listOf("Am", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "দামাল ছেলের রক্তে মায়ের বুক ভেসেছে।", listOf("F", "G", "C")),
+                    // Stanza 4 (Chorus Reprise)
+                    LyricSyncLine(37_533L, 37_533L, "পাখির স্বভাব পাখির মত উড়বে বলে,", listOf("C", "F", "C")),
+                    LyricSyncLine(37_533L, 37_533L, "বন পাহাড়ে উড়ে ঘুরে গাইবে বলে,", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "লাল সে মাটির গন্ধ বুকে পুষবে বলে,", listOf("C", "F", "C")),
+                    LyricSyncLine(37_533L, 37_533L, "সবুজ মায়ার বাঁধন অটুট রাখবে বলে,", listOf("C", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "শাল বৃক্ষের মতন শিনা টান করে সে,", listOf("Am", "G")),
+                    LyricSyncLine(37_533L, 37_533L, "মানুষ হয়ে বাঁচতে পীরেন জান দিয়েছে।", listOf("F", "G", "C")),
+                ),
+            ),
             SongTrack(
                 id = "chiga_segen_01",
                 title = "Chiga Segen",
