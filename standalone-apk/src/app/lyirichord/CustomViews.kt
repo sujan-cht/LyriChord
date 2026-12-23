@@ -424,8 +424,232 @@ class WoodenHeadstockView(ctx: Context) : View(ctx) {
             canvas.drawCircle(postX, pegY, 9f, pegPaint)
             strPaint.color = col
             strPaint.strokeWidth = (3.4f - i * 0.3f).coerceAtLeast(2f)
-            canvas.drawLine(postX, pegY, nutX, hBot, strPaint)
-            canvas.drawLine(nutX, hBot, nutX, h, strPaint)
+            val vib = if (active) sin(System.currentTimeMillis() * 0.06).toFloat() * 4.2f else 0f
+            canvas.drawLine(postX, pegY, nutX + vib, hBot, strPaint)
+            canvas.drawLine(nutX + vib, hBot, nutX, h, strPaint)
+        }
+        if (activeStringIdx in 0 until stringCount) {
+            postInvalidateOnAnimation()
+        }
+    }
+}
+
+/**
+ * Real-time playable acoustic guitar instrument with interactive soundhole strumming,
+ * individual string plucking, live vibrating strings, and fretted chord dots.
+ */
+class LiveGuitarView(ctx: Context, private val palette: ThemePalette) : View(ctx) {
+    var activeVoicing: ChordVoicing = ChordEngine.getVoicings("Am").first()
+        set(value) {
+            field = value
+            frets = value.frets.copyOf()
+            invalidate()
+        }
+    var frets: IntArray = intArrayOf(-1, 0, 2, 2, 1, 0)
+        private set
+    var onStringStruck: ((stringIndex: Int, freqHz: Float) -> Unit)? = null
+
+    private val stringVibration = FloatArray(6)
+    private val lastCrossedByPointer = HashMap<Int, Int>()
+
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val neckPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val soundholePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#080B0A") }
+    private val rosetteOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = Color.parseColor("#B48356") }
+    private val rosetteInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f; color = Color.parseColor("#34D399") }
+    private val bridgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2A1810") }
+    private val saddlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#EDE7D6") }
+    private val fretWirePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#CBD5E1"); strokeWidth = 3.5f }
+    private val nutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#EDE7D6") }
+    private val strPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#5534D399"); strokeWidth = 10f }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 24f; isFakeBoldText = true; color = Color.WHITE }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 24f; color = Color.parseColor("#94A3B8") }
+
+    fun triggerAllStrum(down: Boolean = true) {
+        val freqs = ChordEngine.frequenciesFor(frets)
+        val order = if (down) (0..5) else (5 downTo 0)
+        Thread {
+            for (s in order) {
+                if (freqs[s] > 0f) {
+                    post { strikeString(s, freqs[s]) }
+                    Thread.sleep(20L)
+                }
+            }
+        }.start()
+    }
+
+    private fun strikeString(s: Int, freq: Float) {
+        if (s !in 0..5 || freq <= 0f) return
+        stringVibration[s] = 1.0f
+        LiveGuitarSynth.pluckVoice(s, freq, 0.78f)
+        onStringStruck?.invoke(s, freq)
+        postInvalidateOnAnimation()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val neckTop = h * 0.04f
+        val neckBottom = h * 0.50f
+        val left = w * 0.14f
+        val right = w * 0.86f
+        val strStep = (right - left) / 5f
+        val fretStep = (neckBottom - neckTop) / 5f
+
+        val action = event.actionMasked
+        val pIdx = event.actionIndex
+        val pointerId = event.getPointerId(pIdx)
+        val x = event.getX(pIdx)
+        val y = event.getY(pIdx)
+
+        when (action) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val s = ((x - left) / strStep + 0.5f).toInt().coerceIn(0, 5)
+                if (y in neckTop..neckBottom) {
+                    // Tap on fretboard fret -> change fret on this string & pluck
+                    val fretNum = (((y - neckTop) / fretStep).toInt() + activeVoicing.baseFret).coerceIn(1, 12)
+                    frets[s] = if (frets[s] == fretNum) 0 else fretNum
+                    val freqs = ChordEngine.frequenciesFor(frets)
+                    strikeString(s, freqs[s])
+                    invalidate()
+                } else {
+                    // Pluck string in soundhole/strum zone
+                    lastCrossedByPointer[pointerId] = s
+                    val freqs = ChordEngine.frequenciesFor(frets)
+                    val f = if (freqs[s] > 0f) freqs[s] else ChordEngine.frequenciesFor(intArrayOf(0, 0, 0, 0, 0, 0))[s]
+                    strikeString(s, f)
+                }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until event.pointerCount) {
+                    val pid = event.getPointerId(i)
+                    val mx = event.getX(i)
+                    val my = event.getY(i)
+                    if (my > neckBottom * 0.85f) {
+                        val s = ((mx - left) / strStep + 0.5f).toInt().coerceIn(0, 5)
+                        val prev = lastCrossedByPointer[pid]
+                        if (prev != null && prev != s) {
+                            val stepDir = if (s > prev) 1 else -1
+                            var cur = prev + stepDir
+                            val freqs = ChordEngine.frequenciesFor(frets)
+                            val openFreqs = ChordEngine.frequenciesFor(intArrayOf(0, 0, 0, 0, 0, 0))
+                            while (true) {
+                                val f = if (freqs[cur] > 0f) freqs[cur] else openFreqs[cur]
+                                strikeString(cur, f)
+                                if (cur == s) break
+                                cur += stepDir
+                            }
+                        }
+                        lastCrossedByPointer[pid] = s
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                lastCrossedByPointer.remove(pointerId)
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val left = w * 0.14f
+        val right = w * 0.86f
+        val bw = right - left
+        val strStep = bw / 5f
+
+        val neckTop = h * 0.04f
+        val neckBottom = h * 0.50f
+        val fretStep = (neckBottom - neckTop) / 5f
+
+        // 1. Acoustic Spruce Body (lower half)
+        bodyPaint.shader = LinearGradient(
+            0f, neckBottom * 0.85f, w, h,
+            intArrayOf(Color.parseColor("#8C552B"), Color.parseColor("#B87642"), Color.parseColor("#73421E")),
+            null, Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(RectF(w * 0.04f, neckBottom * 0.86f, w * 0.96f, h * 0.98f), 42f, 42f, bodyPaint)
+
+        // 2. Soundhole & Rosette
+        val holeCx = w / 2f
+        val holeCy = h * 0.69f
+        val holeR = minOf(w * 0.23f, h * 0.15f)
+        canvas.drawCircle(holeCx, holeCy, holeR + 10f, rosetteOuterPaint)
+        canvas.drawCircle(holeCx, holeCy, holeR + 4f, rosetteInnerPaint)
+        canvas.drawCircle(holeCx, holeCy, holeR, soundholePaint)
+
+        // 3. Wooden Bridge & Ivory Saddle
+        val bridgeY = h * 0.90f
+        canvas.drawRoundRect(RectF(left - 24f, bridgeY - 12f, right + 24f, bridgeY + 14f), 8f, 8f, bridgePaint)
+        canvas.drawRoundRect(RectF(left - 8f, bridgeY - 5f, right + 8f, bridgeY + 3f), 3f, 3f, saddlePaint)
+
+        // 4. Rosewood Fretboard Neck (upper half)
+        neckPaint.shader = LinearGradient(
+            left, 0f, right, 0f,
+            intArrayOf(Color.parseColor("#2A1910"), Color.parseColor("#472C1D"), Color.parseColor("#2A1910")),
+            null, Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(RectF(left - 10f, neckTop, right + 10f, neckBottom), 10f, 10f, neckPaint)
+        canvas.drawRoundRect(RectF(left - 10f, neckTop - 4f, right + 10f, neckTop + 7f), 3f, 3f, nutPaint)
+        for (f in 1..5) {
+            val fy = neckTop + f * fretStep
+            canvas.drawLine(left - 8f, fy, right + 8f, fy, fretWirePaint)
+        }
+
+        // 5. 6 Vibrating Steel/Bronze Strings
+        var anyVibrating = false
+        val tNow = System.currentTimeMillis()
+        for (s in 0..5) {
+            val sx = left + s * strStep
+            val amp = stringVibration[s]
+            val muted = frets[s] < 0
+            strPaint.strokeWidth = (4.8f - s * 0.45f).coerceAtLeast(2f)
+            if (amp > 0.02f) {
+                anyVibrating = true
+                val dx = sin(tNow * 0.075 + s) * 8f * amp
+                strPaint.color = palette.accent
+                canvas.drawLine(sx, neckTop, sx + dx.toFloat(), holeCy, glowPaint)
+                canvas.drawLine(sx, neckTop, sx + dx.toFloat(), holeCy, strPaint)
+                canvas.drawLine(sx + dx.toFloat(), holeCy, sx, bridgeY, glowPaint)
+                canvas.drawLine(sx + dx.toFloat(), holeCy, sx, bridgeY, strPaint)
+                stringVibration[s] = (amp * 0.90f)
+            } else {
+                stringVibration[s] = 0f
+                strPaint.color = when {
+                    muted -> Color.parseColor("#5594A3B8")
+                    s < 3 -> Color.parseColor("#D4A373") // warm bronze wound bass
+                    else -> Color.parseColor("#E2E8F0")  // steel plain treble
+                }
+                canvas.drawLine(sx, neckTop, sx, bridgeY, strPaint)
+            }
+        }
+
+        // 6. Finger Dots on Fretboard
+        for (s in 0..5) {
+            val f = frets[s]
+            if (f > 0) {
+                val rel = f - activeVoicing.baseFret + 1
+                if (rel in 1..5) {
+                    val cx = left + s * strStep
+                    val cy = neckTop + (rel - 0.5f) * fretStep
+                    val finger = activeVoicing.fingers.getOrElse(s) { 1 }.coerceIn(1, 4)
+                    dotPaint.color = fingerColorInt(finger)
+                    canvas.drawCircle(cx, cy, 18f, dotPaint)
+                    canvas.drawText(f.toString(), cx, cy + 8f, txtPaint)
+                }
+            }
+        }
+
+        canvas.drawText("Swipe across soundhole to strum · Tap frets to play", holeCx, h * 0.56f, hintPaint)
+
+        if (anyVibrating) {
+            postInvalidateOnAnimation()
         }
     }
 }

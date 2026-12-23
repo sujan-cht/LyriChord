@@ -145,27 +145,148 @@ object ChordEngine {
     }
 }
 
+/**
+ * Continuous real-time 6-string polyphonic Karplus-Strong acoustic guitar synthesizer.
+ * Runs a low-latency MODE_STREAM AudioTrack mixer so strumming across strings
+ * or tapping frets produces instant, natural, overlapping acoustic guitar resonance.
+ */
+object LiveGuitarSynth {
+    private const val SAMPLE_RATE = 44100
+    private val voices = Array(6) { StringVoice() }
+    @Volatile private var started = false
+    private var audioThread: Thread? = null
+
+    private class StringVoice {
+        @Volatile var ring: FloatArray = FloatArray(512)
+        @Volatile var ptr: Int = 0
+        @Volatile var energy: Float = 0f
+        @Volatile var decay: Float = 0.9965f
+    }
+
+    @Synchronized
+    fun ensureStarted() {
+        if (started) return
+        started = true
+        audioThread = Thread {
+            val chunkSamples = 512
+            val minBuf = AudioTrack.getMinBufferSize(
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+            ).coerceAtLeast(chunkSamples * 4)
+
+            val track = runCatching {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build(),
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build(),
+                    )
+                    .setBufferSizeInBytes(minBuf)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+            }.getOrNull()
+
+            if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
+                started = false
+                return@Thread
+            }
+
+            val pcm = ShortArray(chunkSamples)
+            try {
+                track.play()
+                while (started) {
+                    var anyActive = false
+                    for (i in 0 until chunkSamples) {
+                        var sum = 0f
+                        for (vIdx in 0 until 6) {
+                            val v = voices[vIdx]
+                            if (v.energy > 0.0004f && v.ring.isNotEmpty()) {
+                                anyActive = true
+                                val len = v.ring.size
+                                val p = v.ptr % len
+                                val next = (p + 1) % len
+                                val sample = v.decay * 0.5f * (v.ring[p] + v.ring[next])
+                                v.ring[p] = sample
+                                v.ptr = next
+                                sum += sample * v.energy
+                                v.energy *= 0.99993f
+                            }
+                        }
+                        pcm[i] = (sum.coerceIn(-0.95f, 0.95f) * Short.MAX_VALUE).toInt().toShort()
+                    }
+                    if (!anyActive) {
+                        pcm.fill(0)
+                    }
+                    track.write(pcm, 0, chunkSamples)
+                }
+            } catch (_: Exception) {
+            } finally {
+                runCatching { track.stop() }
+                runCatching { track.release() }
+                started = false
+            }
+        }.apply {
+            priority = Thread.MAX_PRIORITY
+            start()
+        }
+    }
+
+    fun pluckVoice(stringIndex: Int, freqHz: Float, velocity: Float = 0.72f) {
+        if (freqHz <= 20f) return
+        ensureStarted()
+        val idx = stringIndex.coerceIn(0, 5)
+        val period = (SAMPLE_RATE / freqHz).toInt().coerceIn(16, 2048)
+        val buf = FloatArray(period)
+        // Blended noise + mellow warm pulse for realistic acoustic guitar pluck
+        for (i in 0 until period) {
+            val sineWarm = sin(2.0 * Math.PI * i / period).toFloat() * 0.45f
+            val noise = (Random.nextFloat() * 2f - 1f) * 0.55f
+            buf[i] = sineWarm + noise
+        }
+        voices[idx].apply {
+            ring = buf
+            ptr = 0
+            decay = if (idx < 2) 0.9975f else 0.9958f
+            energy = velocity.coerceIn(0.2f, 0.95f)
+        }
+    }
+
+    fun strumChord(voicing: ChordVoicing) {
+        ensureStarted()
+        val freqs = ChordEngine.frequenciesFor(voicing.frets)
+        Thread {
+            for (s in freqs.indices) {
+                if (freqs[s] > 0f) {
+                    pluckVoice(s, freqs[s], 0.65f)
+                    Thread.sleep(22L)
+                }
+            }
+        }.start()
+    }
+
+    fun stopAll() {
+        started = false
+    }
+}
+
 object AcousticSynth {
     private const val SAMPLE_RATE = 44100
 
     fun pluck(freqHz: Float) {
-        if (freqHz <= 20f) return
-        Thread { playMix(listOf(freqHz to 0), 950) }.start()
+        LiveGuitarSynth.pluckVoice(3, freqHz, 0.78f)
     }
 
     fun strum(voicing: ChordVoicing) {
-        val freqs = ChordEngine.frequenciesFor(voicing.frets)
-        val list = mutableListOf<Pair<Float, Int>>()
-        var delay = 0
-        freqs.forEach { f ->
-            if (f > 0f) {
-                list.add(f to delay)
-                delay += 26
-            }
-        }
-        if (list.isNotEmpty()) {
-            Thread { playMix(list, 1300) }.start()
-        }
+        LiveGuitarSynth.strumChord(voicing)
     }
 
     fun playMetronomeClick(profile: String, downbeat: Boolean, volume: Float) {

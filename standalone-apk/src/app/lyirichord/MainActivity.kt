@@ -76,7 +76,8 @@ class MainActivity : Activity() {
     private var lastLyricLineIdx = -1
     private var lastChordIdx = -1
 
-    private var toolsSubTab = 0
+    private var toolsSubTab = 0 // 0=Tuner, 1=Live Guitar, 2=Chords, 3=Metronome
+    private var liveGuitarChord = "Am"
     private var chordRoot = "G"
     private var chordQuality = "Major"
     private var chordVoicingIdx = 0
@@ -282,13 +283,18 @@ class MainActivity : Activity() {
 
         for (i in 0..3) {
             val iv = vectorIcon(icons[i], 22, palette.textMuted)
-            val tv = styledText(labels[i], 10.5f, palette.textMuted, true)
+            val tv = styledText(labels[i], 10.5f, palette.textMuted, true).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(4), dp(4), dp(4), dp(4))
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(2), dp(4), dp(2), dp(4))
                 addView(iv)
-                addView(space(2))
+                addView(space(3))
                 addView(tv)
                 setOnClickListener { selectTab(i) }
             }
@@ -329,8 +335,12 @@ class MainActivity : Activity() {
 
         // Top App Bar: Custom Logo + LyiriChord + Quick Search + Light/Dark Vector Toggle
         val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        topBar.addView(ImageView(this).apply { setImageResource(R.drawable.ic_lyirichord_logo) }, LinearLayout.LayoutParams(dp(32), dp(32)))
-        topBar.addView(styledText("  LyiriChord", 20f, palette.textPrimary, true))
+        topBar.addView(ImageView(this).apply { setImageResource(R.drawable.ic_lyirichord_logo) }, LinearLayout.LayoutParams(dp(34), dp(34)))
+        topBar.addView(spaceW(10))
+        val brandCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brandCol.addView(styledText("LyiriChord", 19f, palette.textPrimary, true))
+        brandCol.addView(styledText("Indigenous Guitar & Chords", 10.5f, palette.accent, false))
+        topBar.addView(brandCol)
         topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         topBar.addView(iconBtn(R.drawable.ic_search, palette.surface, palette.textPrimary) { selectTab(1) })
         topBar.addView(spaceW(8))
@@ -338,25 +348,26 @@ class MainActivity : Activity() {
             toggleDarkMode()
         })
         col.addView(topBar)
-        col.addView(space(14))
+        col.addView(space(12))
 
         // Global Search Bar with Vector Search Icon
         val searchWrap = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = roundBg(palette.surface, 24f)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setPadding(dp(14), dp(6), dp(14), dp(6))
         }
         searchWrap.addView(vectorIcon(R.drawable.ic_search, 18, palette.textMuted))
-        searchWrap.addView(spaceW(10))
+        searchWrap.addView(spaceW(8))
         val searchBox = EditText(this).apply {
-            hint = "Search songs, artists, community, languages..."
+            hint = "Search songs, artists, communities..."
+            textSize = 13.5f
             setText(homeSearch); setHintTextColor(palette.textMuted); setTextColor(palette.textPrimary)
             typeface = chakmaFont; background = null; isSingleLine = true
         }
         searchWrap.addView(searchBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(searchWrap)
-        col.addView(space(14))
+        col.addView(space(12))
 
         // Offline Sync Banner
         val pendingMb = store.pendingDownloadMb()
@@ -405,10 +416,27 @@ class MainActivity : Activity() {
         row1.addView(spaceW(10))
         row1.addView(categoryCard(R.drawable.ic_album, "Albums", "$albumsCount") { browseTab = 1; selectTab(1) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(categoryCard(R.drawable.ic_music_note, "Guitar Chords", "96+") { toolsSubTab = 1; selectTab(2) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row2.addView(categoryCard(R.drawable.ic_music_note, "Guitar Chords", "96+") { toolsSubTab = 2; selectTab(2) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row2.addView(spaceW(10))
         row2.addView(categoryCard(R.drawable.ic_songbook, "Songbooks", "${store.setlists.size}") { browseTab = 3; selectTab(1) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        col.addView(row1); col.addView(space(10)); col.addView(row2); col.addView(space(16))
+        col.addView(row1); col.addView(space(10)); col.addView(row2); col.addView(space(12))
+
+        // Quick Play Live Guitar Banner
+        val liveGuitarCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = roundBg(palette.deepAccent, 14f); setPadding(dp(14), dp(12), dp(14), dp(12))
+            setOnClickListener { toolsSubTab = 1; selectTab(2) }
+        }
+        liveGuitarCard.addView(iconBtn(R.drawable.ic_music_note, palette.accent, if (isDarkMode) palette.bg else Color.WHITE, 36) {
+            toolsSubTab = 1; selectTab(2)
+        })
+        liveGuitarCard.addView(spaceW(12))
+        val lgCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lgCol.addView(styledText("Play Live Acoustic Guitar", 14f, palette.textPrimary, true))
+        lgCol.addView(styledText("Swipe soundhole to strum · Tap frets in real time", 11.5f, palette.textMuted, false))
+        liveGuitarCard.addView(lgCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        liveGuitarCard.addView(vectorIcon(R.drawable.ic_chevron_right, 20, palette.accent))
+        col.addView(liveGuitarCard); col.addView(space(14))
 
         // Indigenous Communities Filter Row
         col.addView(styledText("Indigenous Communities", 14f, palette.textPrimary, true))
@@ -425,17 +453,20 @@ class MainActivity : Activity() {
         col.addView(commScroll)
         col.addView(space(16))
 
-        col.addView(styledText("Recently Played & Featured (${store.songs.size} Songs)", 14f, palette.textPrimary, true))
+        val songsHeadingTv = styledText("Recently Played & Featured", 14f, palette.textPrimary, true)
+        col.addView(songsHeadingTv)
         col.addView(space(8))
 
         val listHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun populateHomeSongs(query: String) {
             listHost.removeAllViews()
             val q = query.trim().lowercase()
-            store.songs.filter { s ->
+            val matched = store.songs.filter { s ->
                 (homeCommunity == "All" || homeCommunity.startsWith(s.community, true)) &&
                     (q.isEmpty() || s.title.lowercase().contains(q) || s.titleNative.lowercase().contains(q) || s.artist.lowercase().contains(q))
-            }.take(40).forEach { s ->
+            }
+            songsHeadingTv.text = "Recently Played & Featured (${matched.size} Songs)"
+            matched.take(40).forEach { s ->
                 listHost.addView(songRowCard(s) { openSongInPlayer(s.id) })
                 listHost.addView(space(8))
             }
@@ -520,11 +551,15 @@ class MainActivity : Activity() {
             }
             when (browseTab) {
                 0 -> filtered.groupBy { it.artist }.forEach { (artist, grp) ->
-                    listCol.addView(simpleCatalogRow(artist, "${grp.size} songs · ${grp.first().community}") { openSongInPlayer(grp.first().id) })
+                    listCol.addView(simpleCatalogRow(artist, "${grp.size} songs · ${grp.first().community}") {
+                        GuitarScreenHelper.showSongListDialog(this, artist, grp, palette, chakmaFont) { openSongInPlayer(it.id) }
+                    })
                     listCol.addView(space(8))
                 }
                 1 -> filtered.groupBy { it.album }.forEach { (album, grp) ->
-                    listCol.addView(simpleCatalogRow(album, "${grp.size} tracks · ${grp.first().artist}") { openSongInPlayer(grp.first().id) })
+                    listCol.addView(simpleCatalogRow(album, "${grp.size} tracks · ${grp.first().artist}") {
+                        GuitarScreenHelper.showSongListDialog(this, album, grp, palette, chakmaFont) { openSongInPlayer(it.id) }
+                    })
                     listCol.addView(space(8))
                 }
                 2 -> filtered.take(50).forEach { s ->
@@ -532,7 +567,10 @@ class MainActivity : Activity() {
                     listCol.addView(space(8))
                 }
                 else -> store.setlists.forEach { set ->
-                    listCol.addView(simpleCatalogRow(set.name, "${set.songIds.size} songs curated") { set.songIds.firstOrNull()?.let { openSongInPlayer(it) } })
+                    val setSongs = set.songIds.mapNotNull { id -> store.songs.find { it.id == id } }
+                    listCol.addView(simpleCatalogRow(set.name, "${set.songIds.size} songs curated") {
+                        GuitarScreenHelper.showSongListDialog(this, set.name, setSongs, palette, chakmaFont) { openSongInPlayer(it.id) }
+                    })
                     listCol.addView(space(8))
                 }
             }
@@ -556,11 +594,11 @@ class MainActivity : Activity() {
         root.addView(styledText("Tuner & Tools", 18f, palette.textPrimary, true)); root.addView(space(8))
 
         val subRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        arrayOf("Tuner", "Chords", "Metronome").forEachIndexed { idx, label ->
+        arrayOf("Tuner", "Live Guitar", "Chords", "Metronome").forEachIndexed { idx, label ->
             val act = idx == toolsSubTab
             subRow.addView(
-                styledText(label, 13f, if (act) palette.accent else palette.textMuted, act).apply {
-                    gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
+                styledText(label, 12f, if (act) palette.accent else palette.textMuted, act).apply {
+                    gravity = Gravity.CENTER; maxLines = 1; setPadding(dp(4), dp(8), dp(4), dp(8))
                     background = roundBg(if (act) palette.deepAccent else Color.TRANSPARENT, 10f)
                     setOnClickListener { toolsSubTab = idx; selectTab(2) }
                 },
@@ -572,7 +610,8 @@ class MainActivity : Activity() {
         val body = FrameLayout(this)
         when (toolsSubTab) {
             0 -> body.addView(buildRealTunerSubTab())
-            1 -> body.addView(buildChordLibrarySubTab())
+            1 -> body.addView(GuitarScreenHelper.buildLiveGuitarView(this, palette, chakmaFont, liveGuitarChord) { liveGuitarChord = it })
+            2 -> body.addView(buildChordLibrarySubTab())
             else -> body.addView(buildMetronomeSubTab())
         }
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -800,8 +839,9 @@ class MainActivity : Activity() {
         val setScroll = HorizontalScrollView(this)
         val setRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         store.setlists.forEach { set ->
+            val setSongs = set.songIds.mapNotNull { id -> store.songs.find { it.id == id } }
             setRow.addView(categoryCard(R.drawable.ic_songbook, set.name, "${set.songIds.size} songs") {
-                set.songIds.firstOrNull()?.let { openSongInPlayer(it) }
+                GuitarScreenHelper.showSongListDialog(this, set.name, setSongs, palette, chakmaFont) { openSongInPlayer(it.id) }
             }.apply { layoutParams = LinearLayout.LayoutParams(dp(160), ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, dp(8), 0) } })
         }
         setScroll.addView(setRow); col.addView(setScroll); col.addView(space(14))
@@ -1155,7 +1195,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy(); tunerController.stop(); metroRunning = false; clickOverlayOn = false
+        super.onDestroy(); tunerController.stop(); LiveGuitarSynth.stopAll(); metroRunning = false; clickOverlayOn = false
         handler.removeCallbacksAndMessages(null); runCatching { mediaPlayer?.release() }
     }
 
