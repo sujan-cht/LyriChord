@@ -34,6 +34,7 @@ data class SongMetadata(
     val timeSignature: String,
     val defaultKey: String,
     val recommendedCapo: Int,
+    val strummingPattern: String = "D - D U - U D U",
     val durationMs: Long,
 )
 

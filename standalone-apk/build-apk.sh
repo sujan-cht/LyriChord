@@ -26,7 +26,8 @@ aapt2 link -o "$BUILD/base.apk" \
     --version-code 1 --version-name 1.0.0
 
 echo "==> compile kotlin"
-kotlinc -classpath "$SDK/android.jar" -d "$BUILD/classes" "$APP/src/app/lyirichord/MainActivity.kt"
+JAVA_OPTS="-Xmx768m -XX:+UseSerialGC" \
+    kotlinc -classpath "$SDK/android.jar" -d "$BUILD/classes" "$APP/src/app/lyirichord"/*.kt
 
 echo "==> dex"
 jar cf "$BUILD/classes.jar" -C "$BUILD/classes" .

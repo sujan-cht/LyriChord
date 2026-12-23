@@ -89,6 +89,53 @@ export default function AdminDashboardPage() {
     setTimeout(() => setToast(null), 3200);
   };
 
+  const handleAutoParseChordPro = () => {
+    if (!activeSong) return;
+    const lines = chordProText
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const parsedChords: ChordTimelineEntry[] = [];
+    const parsedLyrics: LyricLine[] = [];
+    let cursorMs = 0;
+    const chordRegex = /\[([^\]]+)\]/g;
+
+    for (const line of lines) {
+      const lineStart = cursorMs;
+      const lineChords: { charIndex: number; chord: string }[] = [];
+      let cleanText = '';
+      let lastIdx = 0;
+      let match: RegExpExecArray | null;
+      chordRegex.lastIndex = 0;
+      while ((match = chordRegex.exec(line)) !== null) {
+        cleanText += line.slice(lastIdx, match.index);
+        const chordName = match[1].trim();
+        lineChords.push({ charIndex: cleanText.length, chord: chordName });
+        parsedChords.push({
+          startMs: cursorMs,
+          endMs: cursorMs + 3500,
+          chord: chordName,
+          beatCount: 4,
+        });
+        cursorMs += 3500;
+        lastIdx = match.index + match[0].length;
+      }
+      cleanText += line.slice(lastIdx);
+      const lineEnd = Math.max(cursorMs, lineStart + 4000);
+      cursorMs = lineEnd;
+      parsedLyrics.push({
+        startMs: lineStart,
+        endMs: lineEnd,
+        text: cleanText.trim() || line,
+        chords: lineChords,
+      });
+    }
+
+    if (parsedChords.length > 0) setDraftChords(parsedChords);
+    if (parsedLyrics.length > 0) setDraftLyrics(parsedLyrics);
+    showToast(`Parsed ${parsedChords.length} chord markers & ${parsedLyrics.length} lyric lines!`);
+  };
+
   const handleSaveTimeline = async () => {
     if (!activeSong) return;
     setSavingSync(true);
@@ -377,7 +424,13 @@ export default function AdminDashboardPage() {
                   rows={6}
                   className="w-full rounded-xl border border-[#263533] bg-[#0D1211] p-3 font-mono text-xs text-slate-100 outline-none focus:border-emerald-400"
                 />
-                <div className="mt-3 flex justify-end">
+                <div className="mt-3 flex flex-wrap justify-between gap-2">
+                  <button
+                    onClick={handleAutoParseChordPro}
+                    className="rounded-lg border border-emerald-400/40 bg-[#1E2927] px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-[#263533]"
+                  >
+                    Auto-Parse ChordPro → Timeline
+                  </button>
                   <button
                     onClick={handleSaveTimeline}
                     disabled={savingSync}
