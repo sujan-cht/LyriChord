@@ -40,6 +40,8 @@ data class SongTrack(
     val timeSignature: String,
     val strummingPattern: String,
     val recommendedCapo: Int,
+    val tuning: String = "E A D G B E",
+    val sourceBadge: String? = null,
     val peaks: FloatArray,
     val chordTimeline: List<ChordTimelineItem>,
     val lyricLines: List<LyricSyncLine>,
@@ -86,9 +88,15 @@ class AppDataStore(private val context: Context) {
                 }
             }
         }
+        val allElevenIds = listOf(
+            "cxo_pack_170", "cxo_pack_187", "cxo_pack_31", "cxo_pack_162", "cxo_pack_158",
+            "sheet_janebar_age", "sheet_ei_jinghanit", "sheet_noneye",
+            "sheet_tw_chul", "sheet_chigon_manjor", "sheet_jodi_hon_din",
+        )
         if (setlists.isEmpty()) {
             setlists.addAll(
                 listOf(
+                    SetlistItem("set_extracted_chords", "Chakma Guitar Chords (11)", allElevenIds),
                     SetlistItem("set_patriotic", "দেশাত্মবোধক গান (Patriotic)", listOf("piren_snal_madal")),
                     SetlistItem("set_1", "ChakmaXo Classics", listOf("cxo_01", "cxo_02", "cxo_04", "cxo_10")),
                     SetlistItem("set_2", "Acoustic Jam", listOf("chiga_segen_01", "amae_maching", "cxo_03")),
@@ -96,9 +104,17 @@ class AppDataStore(private val context: Context) {
                 ),
             )
             saveSetlists()
-        } else if (setlists.none { it.id == "set_patriotic" }) {
-            setlists.add(0, SetlistItem("set_patriotic", "দেশাত্মবোধক গান (Patriotic)", listOf("piren_snal_madal")))
-            saveSetlists()
+        } else {
+            var changed = false
+            if (setlists.none { it.id == "set_patriotic" }) {
+                setlists.add(0, SetlistItem("set_patriotic", "দেশাত্মবোধক গান (Patriotic)", listOf("piren_snal_madal")))
+                changed = true
+            }
+            if (setlists.none { it.id == "set_extracted_chords" }) {
+                setlists.add(0, SetlistItem("set_extracted_chords", "Chakma Guitar Chords (11)", allElevenIds))
+                changed = true
+            }
+            if (changed) saveSetlists()
         }
     }
 
@@ -174,7 +190,7 @@ class AppDataStore(private val context: Context) {
     }
 
     fun pendingDownloadMb(): Int {
-        val bytes = songs.filter { !isDownloaded(it) }.sumOf { it.sizeBytes }
+        val bytes = songs.filter { !isDownloaded(it) && !it.remoteUrl.isNullOrBlank() }.sumOf { it.sizeBytes }
         return (bytes / (1024L * 1024L)).toInt().coerceAtLeast(if (bytes > 0L) 1 else 0)
     }
 
@@ -246,6 +262,343 @@ class AppDataStore(private val context: Context) {
             ChordTimelineItem(i * step, (i + 1) * step, prog[i % prog.size], 4)
         }
     }
+
+    private data class ExtractedSheet(
+        val id: String,
+        val matchedManifestId: String?,
+        val title: String,
+        val titleNative: String,
+        val artist: String,
+        val key: String,
+        val bpm: Int,
+        val tuning: String = "E A D G B E",
+        val strumming: String = "D  -  D  U  -  U  D  U",
+        val lines: List<Pair<String, List<String>>>,
+    )
+
+    private fun buildSyncedFromLines(
+        lines: List<Pair<String, List<String>>>,
+        durationMs: Long,
+    ): Pair<List<ChordTimelineItem>, List<LyricSyncLine>> {
+        val safeDur = durationMs.coerceAtLeast(lines.size * 3_500L)
+        val lineDur = safeDur / lines.size.coerceAtLeast(1)
+        val lyrics = mutableListOf<LyricSyncLine>()
+        val timeline = mutableListOf<ChordTimelineItem>()
+        lines.forEachIndexed { i, (text, chords) ->
+            val start = i * lineDur
+            val end = if (i == lines.lastIndex) safeDur else (i + 1) * lineDur
+            lyrics.add(LyricSyncLine(start, end, text, chords))
+            val cList = chords.ifEmpty { listOf("C") }
+            val cDur = (end - start) / cList.size
+            cList.forEachIndexed { j, ch ->
+                val cs = start + j * cDur
+                val ce = if (j == cList.lastIndex) end else start + (j + 1) * cDur
+                timeline.add(ChordTimelineItem(cs, ce, ch, if (cList.size <= 2) 4 else 2))
+            }
+        }
+        return timeline to lyrics
+    }
+
+    private fun extractedSheets(): List<ExtractedSheet> = listOf(
+        // === 5 MATCHED FULL-LENGTH SERVER TRACKS ===
+        ExtractedSheet(
+            id = "sheet_retto_dw",
+            matchedManifestId = "cxo_pack_170",
+            title = "Retto Dw Furei Elo",
+            titleNative = "রেত্তৌ দ ফুরেই এলো",
+            artist = "Paltu Chakma (পল্টু চাকমা)",
+            key = "C#m",
+            bpm = 104,
+            lines = listOf(
+                "রেত্তৌ দ ফুরেই এলো,,,,,," to listOf("C#m", "B"),
+                "আয়না জাদি পড়ানি,,,,,, (x2)" to listOf("B", "C#m"),
+                "গাংও পারত, জুনো পরত,,," to listOf("C#m"),
+                "বাচ্ছেই আগং মুই,,,, রেত্তৌ দ ফুরেই এলো।" to listOf("C#m", "E", "C#m"),
+                "আজি আজি জুনান উদের" to listOf("C#m", "B"),
+                "গাজো মাদাত মনর সুগত" to listOf("A"),
+                "বিজু পেক্কো ডগরের,,,,,, (x2)" to listOf("G#", "C#m"),
+                "গাই গাই মুই আগং বই,,,, (x2)" to listOf("C#m", "B"),
+                "রাঙ্গা চানান চেই চেই,,,, রেত্তৌ দ ফুরেই এলো।।" to listOf("E", "C#m"),
+                "ছাড়ি দিনে ত চুলান,,,,," to listOf("C#m", "B"),
+                "ওরেই দিবে পিবীর পিবীর" to listOf("B", "A"),
+                "দোগিনো বুয়ারোত (x2)" to listOf("G#", "C#m"),
+                "মনো সুগে গীত গেবে,,, (x2)" to listOf("C#m", "B"),
+                "মৌন মুরোত পুরি,,,,," to listOf("E"),
+                "রেত্তৌ দ ফুরেই এলো,,,, আয়না জাদি পড়ানি" to listOf("C#m", "B", "C#m"),
+                "গাংও পারত, জুনো পরত, বাচ্ছেই আগং মুই (x2)" to listOf("C#m", "E"),
+                "রেত্তৌ দ ফুরেই এলো (x3)" to listOf("C#m"),
+            ),
+        ),
+        ExtractedSheet(
+            id = "sheet_vabonar_sagorot",
+            matchedManifestId = "cxo_pack_187",
+            title = "Vabonar Sagorot",
+            titleNative = "ভাবনার সাগরত",
+            artist = "Paltu Chakma (পল্টু চাকমা)",
+            key = "C",
+            bpm = 96,
+            lines = listOf(
+                "ভাবনার সাগরত দুবেয়োজ তুই,,,," to listOf("C"),
+                "স্ববন দেগেয়োজ,,,, মরে তুই,,,,," to listOf("C", "F"),
+                "হোজাপানার সাগড়ত ভাজেয়োজ তুই,,,,," to listOf("C"),
+                "মোনান ভাঙ্গি দিয়জ,,,, ইচ্ছে তুই,,,,,," to listOf("C", "F"),
+                "মরে তুই, মরে তুই, মরে তুই,,,,,,," to listOf("G", "C", "G"),
+                "রাগেলে ভারি দুগত,,,, রাগেলে জনম দুগত,,,, (x2)" to listOf("G", "C"),
+                "ওই পারে সিয়ান তর হিজুদিনের হদা,,,,," to listOf("C", "E", "Am", "Dm"),
+                "ওই পারে সিয়ান তর,,,,, এক্কা এক্কা মরে হোজপানা,,,, (x2)" to listOf("G", "C"),
+                "সিয়ান এলো মর,,,,,,,, দুগো দিনত, সুগোর আজা,,,,," to listOf("Am", "C", "F"),
+                "গাই গাই জিংহানি,,,,,,,, তরে নিনেই আদি জানা,,,,,," to listOf("Am", "C", "F"),
+                "ইন্ধে সিয়েন অলো তর,,,,,,,, মজে আজা, মজে হদা (x2)" to listOf("G", "C", "E"),
+                "মরে তুই, মরে তুই, মরে তুই,,,," to listOf("C", "F", "G"),
+                "রাগেলে ভারি দুগত, রাগেলে জনম দুগত (x2)" to listOf("G", "C"),
+                "তুই এলে মর,,, পরানর থুমান,,,,, দাগিদুং তরে পরানান ম পরানান (x2)" to listOf("C", "E", "Am", "Dm", "G", "C"),
+                "এই জিংহানিত,,,,, হোজপিঅং তরে বজমান,,,," to listOf("Am", "C", "F"),
+                "বারি গুরি আরও,,,, তরে হাই পেবার সাং,,,,," to listOf("Am", "C", "F"),
+                "এবে হি আরও এই মোনানত,,,,, রাগেম তরে, ত মনো দগে (x2)" to listOf("G", "C", "E"),
+                "মরে তুই, মরে তুই, মরে তুই,,,, নো রাগেজ ভারি দুগত, নো রাগেজ আর জনম দুগত (x3)" to listOf("C", "F", "G", "C"),
+            ),
+        ),
+        ExtractedSheet(
+            id = "sheet_turu_turu",
+            matchedManifestId = "cxo_pack_31",
+            title = "Turu Turu Turu Ru",
+            titleNative = "তুরু তুরু তুরু রু",
+            artist = "Chakma Traditional",
+            key = "G",
+            bpm = 116,
+            strumming = "D  -  D  -  D  U  D  U",
+            lines = listOf(
+                "তুরু- তুরু- তুরু-রু বাজি বাজেতে" to listOf("G", "D", "G"),
+                "পারা পারা বেরেবং বেক্কুন মিলিনেই" to listOf("G", "D", "G"),
+                "এচ্যো বিজু বিজু বিজু" to listOf("Em", "Am", "C", "G"),
+                "এচ্যো বিজু বিজু বিজু" to listOf("Em", "Am", "G"),
+                "ফাগুন বোইয়ারত বেক্কুন মনত" to listOf("G", "Bm"),
+                "হেজান এজের রজ'মাতল।" to listOf("G", "Dm"),
+                "বেবেই'রে হিতেই এচ্যা দিনত" to listOf("G", "Am"),
+                "লাগেতে হেজান নূয়া নূয়া।।" to listOf("C", "D", "G"),
+                "তুরু- তুরু- তুরু-রু বাজি বাজেতে" to listOf("G", "D", "G"),
+                "পারা পারা বেরেবং বেক্কুন মিলিনেই" to listOf("G", "D", "G"),
+                "এচ্যো বিজু বিজু বিজু" to listOf("Em", "Am", "C", "G"),
+                "এচ্যো বিজু বিজু বিজু" to listOf("Em", "Am", "G"),
+                "বেক পেক্কুনে এচ্যা দিনত" to listOf("G", "Bm"),
+                "নানান সুরে তারা গীত গাদন" to listOf("G", "Bm"),
+                "তারা সুরে সুরে গাচ্ছুন বাচ্ছুন" to listOf("G", "Am"),
+                "বোইয়ারত তালে নাজদন।।" to listOf("C", "D"),
+            ),
+        ),
+        ExtractedSheet(
+            id = "sheet_o_porani_mor",
+            matchedManifestId = "cxo_pack_162",
+            title = "O Porani Mor",
+            titleNative = "ও পরানি মর মনত আগেনি তর",
+            artist = "Subrata Chakma (সুব্রত চাকমা)",
+            key = "C",
+            bpm = 94,
+            tuning = "D# G# C# F# A# D#",
+            lines = listOf(
+                "ও পরানি মর মনত আগেনি তর" to listOf("C"),
+                "দ্বিজনর মন' হধানি" to listOf("C", "Dm"),
+                "এক সমারে বেরদং" to listOf("Dm"),
+                "আজিদং গীত গেদং" to listOf("Dm"),
+                "ভিজিদং মোন' ঘরত বোই।।" to listOf("G", "C"),
+                "বিল্যা অলে দ্বিজনে আমি" to listOf("C"),
+                "গপ মাতোং গোই চেঙে পারত বোই" to listOf("C", "Dm", "C"),
+                "দ্বিজনে হদং নানান হধা সেই বালুচরত বোই।" to listOf("C", "Dm", "C"),
+                "আখি যেদোং দ্বিজনে মেঘ' সমারে মনত আগেনি তর।" to listOf("A#", "F", "C"),
+                "ঈদত উদের তর চুলানি" to listOf("C"),
+                "ঈদত উদের ত আজিবো" to listOf("F"),
+                "দাগি যেদে চোগ' লেজে লেজে" to listOf("Dm"),
+                "আখি যেদোং মোন সাগরত" to listOf("G", "C"),
+                "হোচপাং মুই তরে হোচপেম মুই তরে" to listOf("C", "Dm"),
+                "যেবং আখি দ্বিজনে দ্বিজনে হোচপাং, হোচপেম তরে।" to listOf("Dm", "G", "C"),
+                "ও পরানি মর মনত আগেনি তর" to listOf("C"),
+                "দ্বিজনর মন' হধানি · এক সমারে বেরদং" to listOf("C", "Dm"),
+                "আজিদং গীত গেদং · ভিজিদং মোন' ঘরত বোই।।" to listOf("Dm", "G", "C"),
+            ),
+        ),
+        ExtractedSheet(
+            id = "sheet_mor_porani",
+            matchedManifestId = "cxo_pack_158",
+            title = "Mor Porani",
+            titleNative = "মর পরানি",
+            artist = "Subrata & Priyanka Chakma",
+            key = "Bm",
+            bpm = 96,
+            lines = listOf(
+                "[Boy]: Mor porani... More bejar oyne tui durot jiyoj..." to listOf("Bm", "A", "Bm"),
+                "Tin muro bidire hon adamot..." to listOf("Bm", "Em"),
+                "Gai gai gori... Ek buk dug dinei mor ei monot..." to listOf("Bm", "A", "Bm"),
+                "[Girl]: Mor poranne... More bejar oyne tui durot jiyoj..." to listOf("Bm", "A", "Bm"),
+                "Tin muro bidire hon adamot... Ek buk dug dinei mor ei monot..." to listOf("Bm", "Em", "A", "Bm"),
+                "[Boy & Girl]: Mor porani... Mor poranne..." to listOf("Bm"),
+                "[Boy]: Hobor piyong dugot agoj... Chogo paniye poth nw degoj..." to listOf("Bm", "A", "D", "Bm"),
+                "[Girl]: Hobor piyong duge din hadaj... Edok dugot o puri nw felaj... (x2)" to listOf("Bm", "A", "D", "Bm"),
+                "[Boy & Girl]: Din gunong homole... Moron ebw juro gori..." to listOf("Bm", "Em", "Bm"),
+                "Sukh jen nw mililo... Bhanga hobalot..." to listOf("A", "Bm"),
+                "[Boy & Girl]: More bejar oine tui durot jiyoj..." to listOf("A", "Bm", "Em"),
+                "[Girl]: Ehdot ude tor hojpanan... Hani ude sekke mor ei monan..." to listOf("Bm", "A", "D", "Bm"),
+                "[Boy]: Retto ele gume no dore... Hodok hoda monanot ude pore... (x2)" to listOf("Bm", "A", "D", "Bm"),
+                "[Boy & Girl]: Din ret hare hoi hoy nw parong... Jai hengiri..." to listOf("Bm", "Em", "Bm"),
+                "Nw huye hodani baji age bugot..." to listOf("A", "Bm"),
+                "[Boy & Girl]: Mor porani... Mor poranne..." to listOf("Bm", "A", "Bm"),
+            ),
+        ),
+        // === 6 EXTRACTED CHORD SHEETS (NOT YET IN SERVER MANIFEST) ===
+        ExtractedSheet(
+            id = "sheet_janebar_age",
+            matchedManifestId = null,
+            title = "Janebar Age Bujebar Age",
+            titleNative = "জানেবার আগে বুজেবার আগে",
+            artist = "Paltu Chakma (পল্টু চাকমা)",
+            key = "Am",
+            bpm = 98,
+            lines = listOf(
+                "জানেবার আগে,,,,, বুজেবার আগে,,,,,," to listOf("Am", "G", "F"),
+                "ফেলেই গেলে গই" to listOf("G", "C"),
+                "জানেবার আগেএ,,, বুজেবার আগেএ,,," to listOf("Am", "G", "F"),
+                "ফেলেই গেলে গোই" to listOf("G", "C"),
+                ",,,আওজ গরি হদক বা আ আর আগাচ্চান ঐদু তরে বর মাগি চেই য়োঙ" to listOf("C", "F", "G", "C"),
+                ",,,গঙ্গা মা সাক্ষি রাগেই,,,,,, তরে পেবাত্যেই" to listOf("Am", "G"),
+                ",,,,হদক বাত্তি জ্বালে ওঙ" to listOf("F", "G"),
+                "তুও-দ তুই ফিরি ন এলে দূরোত গেলে গই" to listOf("Am", "F", "G", "C"),
+                "বে-ক মুজি যায় আন্দার অই যায় হোচপানা ন যায় ঝুরি" to listOf("C", "F", "C"),
+                ",,,,বেলান জুনান সাক্ষি থেব জনম জনম ধরি।।" to listOf("C", "F", "C"),
+                ",,,এই জিঙহানীত,,,, হত্তমান মুই,,,,, তরে পেবার চেইয়োঙ" to listOf("Am", "G", "F", "G"),
+                "তুও-দ তুই ফিরি ন এলে দূরোত গেলে গই" to listOf("Am", "F", "G", "C"),
+                "জানেবার আগে,,,,,, বুজেবার আগে,,,,, ফেলেই গেলে গই" to listOf("Am", "G", "F", "G", "C"),
+                ",,,হদক বার তরে বুঝেবার চেইওঙ হোচ পাঙ তরে মুই" to listOf("C", "F", "C"),
+                "হত্তমান তরে হোচ পেইয়োঙ ন বুজিলে তুই।।" to listOf("C", "F"),
+                ",,,,ঘর হুনোত বইনেই,,,,, চোগ পানি ফেলেই" to listOf("Am", "G"),
+                ",,,ম সাঝন্যে এজে · তুও দ তুই ফিরি ন এলে দূরোত গেলে গই" to listOf("F", "G", "Am", "C"),
+            ),
+        ),
+        ExtractedSheet(
+            id = "sheet_ei_jinghanit",
+            matchedManifestId = null,
+            title = "Ei Jinghanit Bana Tore Dw",
+            titleNative = "এই জিংহানিত বানা তরে দ",
+            artist = "Paltu Chakma (পল্টু চাকমা)",
+            key = "G",
+            bpm = 104,
+            strumming = "D  -  D  -  D  U  D  U",
+            lines = listOf(
+                "এই জিংহানিত বানা তরে দ" to listOf("G"),
+                "হোজপিঅংগে মুই হোজপিয়ংগে" to listOf("C", "G"),
+                "যেদক সবন এলো দেখ্‌কং মুই" to listOf("G"),
+                "তরে নিনে বানা তরে নিনেই (x2)" to listOf("C", "G"),
+                "আজি গেলো সবনানী ভাঙ্গি গেলো হোজপানানি" to listOf("G"),
+                "তুইও নে,,,ই,,,,,, হিচ্ছু নেই মর হিচ্ছু নেই,,,,,," to listOf("G", "C", "D", "G"),
+                "এই জিংহানিত বানা তরে দ · হোজপিঅংগে মুই হোজপিয়ংগে" to listOf("G", "C", "G"),
+                "যেদক সবন এলো দেখ্‌কং মুই · তরে নিনে বানা তরে নিনেই" to listOf("G", "C", "G"),
+                "পুড়ি ফেলেবার সেলেও পুঁড়ি ফেলেই ন পারং" to listOf("G"),
+                "গাই গাই থেবার সেলেও, গাই গাই থেই ন পারং" to listOf("Am", "D", "G"),
+                "এজ তরে হজপাং নুও গোরি পেবার সাং (x2)" to listOf("G"),
+                "তুই এবে নি,,,,,,,,, নুও গড়ি হোজপানা দিবেনি" to listOf("G", "C", "D", "G"),
+                "এই জিংহানিত বানা তরে দ · হোজপিঅংগে মুই হোজপিয়ংগে" to listOf("G", "C", "G"),
+                "যেদক সবন এলো দেখ্‌কং মুই · তরে নিনে বানা তরে নিনেই" to listOf("G", "C", "G"),
+            ),
+        ),
+        ExtractedSheet(
+            id = "sheet_noneye",
+            matchedManifestId = null,
+            title = "Noneye Noneye Tor",
+            titleNative = "নোনিয়ে নোনিয়ে তর",
+            artist = "Koyal Chakma (কোয়েল চাকমা)",
+            key = "G",
+            bpm = 100,
+            lines = listOf(
+                "নোনিয়ে নোনিয়ে তর পণ দিবে চোগ" to listOf("G"),
+                "বুগুত বান্নে রাঙ্গা হাদি" to listOf("G", "C"),
+                "চোগও লেজে এক্কা রিনি চাজ তুই" to listOf("Am", "D"),
+                "মিদে নুদি তর আজি,,,,," to listOf("D", "G"),
+                "নোনিয়ে নোনিয়ে তর পণ দিবে চোগ" to listOf("G"),
+                "আজার বজ্‌র দুরি বাঁচ্ছেই আগং হোমোলে তুই এবে" to listOf("G", "Am"),
+                "তুই নো এলে হায় এই মোনানোট হিচ্ছু গম ন লাগে" to listOf("D", "G"),
+                "তুই এবে আরও হাই এবে,,,, জুরেবো মর এই মোনান,,,, (x2)" to listOf("G", "C", "D", "G"),
+                "নোনিয়ে নোনিয়ে তর পণ দিবে চোগ" to listOf("G"),
+                "একবুক হোজপানা লুগে রাগেও · তুই এলে গোজেম তরে,,,,," to listOf("G", "Am"),
+                "দুগ পেই বাঙ্গি যেব মর এই মোনান ত মোনান হাই ন পেলে (x2)" to listOf("Am", "D", "G"),
+                "তুই এবে আরও হাই এবে,,, জুরেবো মর এই মোনান,,,,," to listOf("G", "C", "D", "G"),
+                "নোনিয়ে নোনিয়ে তর পণ দিবে চোগ" to listOf("G"),
+                "বুগুত বান্নে রাঙ্গা হাদি,,, চোগও লেজে এক্কা রিনি চাজ তুই" to listOf("G", "C", "Am", "D"),
+                "মিদে নুদি তর আজি,,,, নোনিয়ে নোনিয়ে তর পণ দিবে চোগ" to listOf("D", "G"),
+            ),
+        ),
+        ExtractedSheet(
+            id = "sheet_tw_chul",
+            matchedManifestId = null,
+            title = "Tw Chul Chudobot Mui",
+            titleNative = "তো চুল চুদোবট মুই",
+            artist = "Chanchu Chakma (চঞ্চু চাকমা)",
+            key = "Em",
+            bpm = 102,
+            lines = listOf(
+                "তো চুল চুদোবট মুই,,,, নাকশা ফুল্লো গুজেই দি,,,, দুং,,,," to listOf("Em", "Am"),
+                "তুই যদি ওদে মর,,, পরানর ধনপুদি,,,,,, (x2)" to listOf("Am", "D", "Em"),
+                ",দিবার সাং মু,,, ই, নিবেনি তু,,,,,, ই,,,,," to listOf("Em", "D", "Em"),
+                "ওজ যদি,,,,,, দনপুদি তু,,,,, ই,,,," to listOf("Em", "D", "Em"),
+                "তর হজপনা নেই বি,,,,, লি,,,,, মানেই হুলোত দুগ সারা,,,, সু,,,, গ নেই,,,," to listOf("Em", "Am", "D", "Em"),
+                "চেরো হিত্তে হরাজ দেগা দে,,,,, এই পিত্তিমিট তর পিজু,, গাজি জেনেই,,,," to listOf("Em", "Am", "D", "Em"),
+                "আই তুই আ,,,, ই, আই জাদি,,,,, মো হোচপা,,,,, না তুই লোগি,,,," to listOf("Em", "D", "Em"),
+                "তো চুল চুদোবট মুই,,,, নাকশা ফুল্লো গুজেই দি,,,, দুং,,,," to listOf("Em", "Am"),
+                "তুই যদি ওদে মর,,, পরানর ধনপুদি,,,,, দিবার সাং মু,,, ই, নিবেনি তু,,, ই,,,," to listOf("Am", "D", "Em"),
+                "তুই এলে বেগে মিলি,, ,,,, এক জোদা ওই রুয়ো বুই,, পার,, অদোং,,,,," to listOf("Em", "Am", "D", "Em"),
+                "আদে পাদালে বুঝে সু,,,, জে,,,, এই মানেইরে দোল বানা চিগেই দিদং,,,,," to listOf("Em", "Am", "D", "Em"),
+                "জাগেই তুলি,,, ডং আগো দিনুন,,,,, বুঝ মানে,,,, দং এই মানে,,,, ইউন,,,,," to listOf("Em", "D", "Em"),
+                "তো চুল চুদোবট মুই,,,, কশা ফুল্লো গুজেই দি,,,, দুং,,,," to listOf("Em", "Am"),
+                "তুই যদি ওদে মর পরানর ধনপুদি,,,,, (x2) · জাগেই তুলি,,, ডং আগ দিনুন,,,," to listOf("Am", "D", "Em"),
+            ),
+        ),
+        ExtractedSheet(
+            id = "sheet_chigon_manjor",
+            matchedManifestId = null,
+            title = "Cigon Manjor Cigon Monor",
+            titleNative = "চিগন মানজোর চিগন মনর মানুজ মুই",
+            artist = "Paltu Chakma (পল্টু চাকমা)",
+            key = "Bm",
+            bpm = 104,
+            lines = listOf(
+                "চিগন মানজোর চিগন মনোর মানুজ মুই,,,," to listOf("Bm", "A"),
+                "ত মনো আজা হেনে পরেই দিম,,,,," to listOf("A", "Bm"),
+                "চিগণ জাদর চিগণ আজার মানুজ মুই,,,," to listOf("Bm", "A"),
+                "ত মনো আজা হেনে পরেই দিম,,,,," to listOf("A", "Bm"),
+                "ও চিক্কবি,,,," to listOf("Bm", "Em"),
+                "চিগন মানজোর চিগন মনোর মানুজ মুই,,,, ত মনো আজা হেনে পরেই দিম,,,,," to listOf("Em", "A", "Bm"),
+                "জুম্ম জাদোর মিলে তুই · পিনোন হাদি ন পিনোজ" to listOf("Bm", "Em"),
+                "দোল লাম্বা চুলানি বাদি গোচ্ছোছ,,,, (x2)" to listOf("A", "Bm"),
+                "গীত রজেবাক নানান মানজে নানান দোগে,,,,," to listOf("Bm", "D", "Em", "Bm"),
+                "নানান মানজে নানান হদা,,,,, হবাক তরে, হবাক তরে,,,, (x2)" to listOf("Bm", "A", "Bm"),
+                "তুই ম গীত ন গেনে মানজো গীত গাজ,,,, মানজো জাদো সোমারে হোমলে মিজি জাজ (x2)" to listOf("Bm", "Em", "A", "Bm"),
+                "মনোট দুঃগ বাড়ি যায়, তরে নিনে বানা তরে নিনে,,,,," to listOf("Bm", "D", "Em", "Bm"),
+                "চিগন মানজোর চিগন মনোর মানুজ মুই · ত মনো আজা হেনে পরেই দিম" to listOf("Bm", "A", "Bm"),
+                "চিগণ জাদর চিগণ আজোর মানুজ মুই · ত মনো আজা হেনে পরেই দিম · ও চিক্কবি,,,," to listOf("Bm", "A", "Bm", "Em"),
+            ),
+        ),
+        ExtractedSheet(
+            id = "sheet_jodi_hon_din",
+            matchedManifestId = null,
+            title = "Jodi Honw Din Ehdot Ude",
+            titleNative = "যদি হন দিন ইদত উদে",
+            artist = "Ranjit Dewan (রনজিত দেওয়ান)",
+            key = "Dm",
+            bpm = 96,
+            lines = listOf(
+                "যদি হন দিন ইদত উদে," to listOf("Dm", "A#", "Dm"),
+                "তোগেজ মরে মোন মুরো মাই," to listOf("Dm", "F"),
+                "জুমে জুমে গাংএ গাংএ সরাই সরাই, (x2)" to listOf("Gm", "C", "Am", "Dm"),
+                "হয়দ বাচ্ছেই থেবে তুই মর পত্তান সেই," to listOf("F", "Dm"),
+                "মরে ন পেই বুগ বাঙ্গিব মুইদ হাই নেই," to listOf("F", "Dm"),
+                "ওলে সেই পন পানি বড়িবো, তর চোগো মাই," to listOf("Gm", "C", "Am", "Dm"),
+                "যদি হন দিন ইদত উদে, তোগেজ মরে মোন মুরো মাই," to listOf("Dm", "A#", "Dm", "F"),
+                "জুমে জুমে গাংএ গাংএ সরাই সরাই, (x2)" to listOf("Gm", "C", "Am", "Dm"),
+                "হয়দ নিজির রেদত জুনান উদিলে," to listOf("F", "Dm"),
+                "ইদত উদিবে তর মরে ন দেলে," to listOf("F", "Dm"),
+                "ওলে সেই দুগে গিলে আঙ্গি জেবে গাই গাই," to listOf("Gm", "C", "Am", "Dm"),
+                "যদি হন দিন ইদত উদে, তোগেজ মরে মোন মুরো মাই," to listOf("Dm", "A#", "Dm", "F"),
+                "জুমে জুমে গাংএ গাংএ সরাই সরাই, (x2)" to listOf("Gm", "C", "Am", "Dm"),
+            ),
+        ),
+    )
 
     private fun buildFeaturedAndBuiltinSongs(): List<SongTrack> {
         val featured = listOf(
@@ -524,11 +877,40 @@ class AppDataStore(private val context: Context) {
                 ),
             )
         }
-        return featured + cxoBuiltins
+        val sheets = extractedSheets()
+        val standaloneSheets = sheets.filter { it.matchedManifestId == null }.mapIndexed { i, sh ->
+            val estDur = (sh.lines.size * 10_000L).coerceAtLeast(120_000L)
+            val (tl, ly) = buildSyncedFromLines(sh.lines, estDur)
+            SongTrack(
+                id = sh.id,
+                title = sh.title,
+                titleNative = sh.titleNative,
+                artist = sh.artist,
+                album = "Chakma Guitar Chords Pack",
+                community = "Chakma",
+                genre = "Chakma Acoustic · Chord Sheet",
+                assetPath = null,
+                remoteUrl = null,
+                durationMs = estDur,
+                sizeBytes = 0L,
+                key = sh.key,
+                bpm = sh.bpm,
+                timeSignature = "4/4",
+                strummingPattern = sh.strumming,
+                recommendedCapo = 0,
+                tuning = sh.tuning,
+                sourceBadge = "Chord Sheet",
+                peaks = makePeaks(80 + i),
+                chordTimeline = tl,
+                lyricLines = ly,
+            )
+        }
+        return featured + standaloneSheets + cxoBuiltins
     }
 
     private fun loadManifestSongs(): List<SongTrack> {
         val list = mutableListOf<SongTrack>()
+        val matchedMap = extractedSheets().filter { it.matchedManifestId != null }.associateBy { it.matchedManifestId!! }
         runCatching {
             val raw = context.assets.open("chakma_music_manifest.json").bufferedReader().use { it.readText() }
             val root = JSONObject(raw)
@@ -536,49 +918,59 @@ class AppDataStore(private val context: Context) {
             val keys = arrayOf("Am", "G", "C", "Em", "D")
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
+                val id = "cxo_pack_${i + 1}"
                 val title = obj.optString("title", "Track ${i + 1}")
                 val filename = obj.optString("filename", "")
                 val size = obj.optLong("size", 500_000L)
                 val url = obj.optString("url", "")
                 val key = keys[i % keys.size]
                 val estDur = 210_000L + (i % 5) * 18_000L
-                val tl = buildTimeline(key, estDur)
+                val matched = matchedMap[id]
                 val lower = filename.lowercase()
-                val artist = when {
+                val artist = matched?.artist ?: when {
                     "kalayan" in lower || "kalayon" in lower -> "Kalayan Chakma"
                     "banashri" in lower -> "Banashri Chakma"
                     "ranjit" in lower -> "Ranjit Dewan"
                     "cunchu" in lower -> "Cunchu Chakma"
                     else -> "ChakmaXo Song Pack"
                 }
+                val (tl, ly) = if (matched != null) {
+                    buildSyncedFromLines(matched.lines, estDur)
+                } else {
+                    val baseTl = buildTimeline(key, estDur)
+                    baseTl to listOf(
+                        LyricSyncLine(0L, estDur / 2, title, listOf(key, baseTl[1].chord)),
+                        LyricSyncLine(estDur / 2, estDur, "$artist · ChakmaXo Audio Pack", listOf(baseTl[2].chord, baseTl[3].chord)),
+                    )
+                }
                 list.add(
                     SongTrack(
-                        id = "cxo_pack_${i + 1}",
-                        title = title,
-                        titleNative = title,
+                        id = id,
+                        title = matched?.title ?: title,
+                        titleNative = matched?.titleNative ?: title,
                         artist = artist,
-                        album = "Chakma Audio Song Pack",
+                        album = if (matched != null) "Chakma Guitar Chords · Full Audio" else "Chakma Audio Song Pack",
                         community = "Chakma",
-                        genre = "Chakma Folk & Modern",
+                        genre = if (matched != null) "Chakma Acoustic · Full Audio + Chords" else "Chakma Folk & Modern",
                         assetPath = null,
                         remoteUrl = url,
                         durationMs = estDur,
                         sizeBytes = size,
-                        key = key,
-                        bpm = 96 + (i % 4) * 6,
+                        key = matched?.key ?: key,
+                        bpm = matched?.bpm ?: (96 + (i % 4) * 6),
                         timeSignature = "4/4",
-                        strummingPattern = "D  -  D  U  -  U  D  U",
+                        strummingPattern = matched?.strumming ?: "D  -  D  U  -  U  D  U",
                         recommendedCapo = 0,
+                        tuning = matched?.tuning ?: "E A D G B E",
+                        sourceBadge = if (matched != null) "Full Audio + Chords" else null,
                         peaks = makePeaks(30 + i),
                         chordTimeline = tl,
-                        lyricLines = listOf(
-                            LyricSyncLine(0L, 9000L, title, listOf(key, tl[1].chord)),
-                            LyricSyncLine(9000L, 18000L, "$artist · ChakmaXo Audio Pack", listOf(tl[2].chord, tl[3].chord)),
-                        ),
+                        lyricLines = ly,
                     ),
                 )
             }
         }
-        return list
+        // Put the 5 matched full-audio chord songs right near the top for instant discovery
+        return list.sortedBy { if (it.sourceBadge != null) 0 else 1 }
     }
 }

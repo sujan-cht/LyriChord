@@ -6,8 +6,10 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.audiofx.Visualizer
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -513,5 +515,149 @@ class YinTunerController(private val onReading: (freq: Float, note: String, cent
         val better = if (abs(denom) < 1e-6f) est.toFloat() else est + (yin[x2] - yin[x0]) / denom
         val freq = sampleRate / better
         return if (freq in 35f..1200f) freq else null
+    }
+}
+
+/**
+ * Real-time DSP chord detector that extracts a 12-bin chromagram from the playing
+ * MediaPlayer's audio session via Android Visualizer FFT and matches against
+ * Major/Minor triad templates with temporal smoothing to prevent flicker.
+ */
+class AutoChordDetector(
+    private val onChordDetected: (chord: String, confidence: Float) -> Unit,
+) {
+    private val noteNames = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+    private val templates: List<Pair<String, FloatArray>> = buildTemplates()
+    private val smoothChroma = FloatArray(12)
+    private var visualizer: Visualizer? = null
+    private var lastReported = ""
+    private var candidateChord = ""
+    private var candidateFrames = 0
+    @Volatile var isRunning = false
+        private set
+
+    private fun buildTemplates(): List<Pair<String, FloatArray>> {
+        val list = mutableListOf<Pair<String, FloatArray>>()
+        for (root in 0 until 12) {
+            val maj = FloatArray(12)
+            maj[root] = 1.0f
+            maj[(root + 4) % 12] = 0.85f
+            maj[(root + 7) % 12] = 0.78f
+            normalizeInPlace(maj)
+            list.add(noteNames[root] to maj)
+
+            val min = FloatArray(12)
+            min[root] = 1.0f
+            min[(root + 3) % 12] = 0.85f
+            min[(root + 7) % 12] = 0.78f
+            normalizeInPlace(min)
+            list.add("${noteNames[root]}m" to min)
+        }
+        return list
+    }
+
+    private fun normalizeInPlace(arr: FloatArray) {
+        var sq = 0f
+        for (v in arr) sq += v * v
+        val norm = sqrt(sq)
+        if (norm > 1e-6f) {
+            for (i in arr.indices) arr[i] /= norm
+        }
+    }
+
+    fun start(audioSessionId: Int): Boolean {
+        stop()
+        if (audioSessionId <= 0) return false
+        return runCatching {
+            val viz = Visualizer(audioSessionId)
+            val range = Visualizer.getCaptureSizeRange()
+            viz.captureSize = range[1].coerceAtMost(1024).coerceAtLeast(range[0])
+            viz.setDataCaptureListener(
+                object : Visualizer.OnDataCaptureListener {
+                    override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
+                    override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
+                        if (fft != null && fft.size >= 16) {
+                            processFft(fft, samplingRate)
+                        }
+                    }
+                },
+                Visualizer.getMaxCaptureRate() / 2,
+                false,
+                true,
+            )
+            viz.enabled = true
+            visualizer = viz
+            isRunning = true
+            true
+        }.getOrDefault(false)
+    }
+
+    fun stop() {
+        isRunning = false
+        lastReported = ""
+        candidateChord = ""
+        candidateFrames = 0
+        smoothChroma.fill(0f)
+        runCatching {
+            visualizer?.enabled = false
+            visualizer?.release()
+        }
+        visualizer = null
+    }
+
+    private fun processFft(fft: ByteArray, samplingRateMilliHz: Int) {
+        val sampleRate = (samplingRateMilliHz / 1000f).coerceAtLeast(8000f)
+        val n = fft.size
+        val bins = n / 2
+        val rawChroma = FloatArray(12)
+        var totalEnergy = 0f
+
+        for (k in 1 until bins) {
+            val re = fft[2 * k].toFloat()
+            val im = fft[2 * k + 1].toFloat()
+            val mag = hypot(re.toDouble(), im.toDouble()).toFloat()
+            val freq = k * sampleRate / n.toFloat()
+            if (freq in 65f..1100f && mag > 1.5f) {
+                val midi = 69.0 + 12.0 * log2((freq / 440f).toDouble())
+                val pitchClass = ((midi.roundToInt() % 12) + 12) % 12
+                // Weight mid-low guitar harmony slightly higher
+                val weight = if (freq in 110f..550f) 1.25f else 0.85f
+                val e = mag * weight
+                rawChroma[pitchClass] += e
+                totalEnergy += e
+            }
+        }
+
+        if (totalEnergy < 22f) return
+
+        for (i in 0 until 12) {
+            smoothChroma[i] = smoothChroma[i] * 0.62f + rawChroma[i] * 0.38f
+        }
+        val normVec = smoothChroma.copyOf()
+        normalizeInPlace(normVec)
+
+        var bestName = ""
+        var bestScore = -1f
+        for ((name, tpl) in templates) {
+            var dot = 0f
+            for (i in 0 until 12) dot += normVec[i] * tpl[i]
+            if (dot > bestScore) {
+                bestScore = dot
+                bestName = name
+            }
+        }
+
+        if (bestName.isNotEmpty() && bestScore >= 0.48f) {
+            if (bestName == candidateChord) {
+                candidateFrames++
+            } else {
+                candidateChord = bestName
+                candidateFrames = 1
+            }
+            if (candidateFrames >= 2 && (bestName != lastReported || bestScore > 0.72f)) {
+                lastReported = bestName
+                onChordDetected(bestName, bestScore.coerceIn(0f, 1f))
+            }
+        }
     }
 }

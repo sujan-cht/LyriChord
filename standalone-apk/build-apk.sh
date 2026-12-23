@@ -32,7 +32,7 @@ javac -source 17 -target 17 -d "$BUILD/classes" "$BUILD/gen/app/lyirichord/R.jav
 echo "==> compile kotlin sequentially (low memory)"
 for f in Models.kt GuitarAudioEngine.kt CustomViews.kt SecondaryScreens.kt MainActivity.kt; do
     echo "   -> $f"
-    JAVA_OPTS="-Xmx384m -Xms64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:CICompilerCount=1" \
+    JAVA_OPTS="-Xmx288m -Xms32m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:CICompilerCount=1" \
         kotlinc -classpath "$SDK/android.jar:$BUILD/classes" -d "$BUILD/classes" \
         "$APP/src/app/lyirichord/$f"
 done
